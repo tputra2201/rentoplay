@@ -839,6 +839,39 @@ export function freeOrderLine(menu: MenuItem, qty: number, promoName: string): O
   };
 }
 
+/** Terapkan promo manual tanpa mengubah pembayaran yang sudah diterima. */
+export function applyPromoToSession(
+  session: Session,
+  promo: Promotion,
+  giftLines: OrderItem[] = [],
+): Session {
+  const kind = promoKind(promo);
+  const bonusMin = kind === "bonusHours"
+    ? Math.max(0, Math.round((promo.bonusHours ?? 0) * 60))
+    : 0;
+  return {
+    ...session,
+    promoIds: [...(session.promoIds ?? []), promo.id],
+    orders: [...session.orders, ...giftLines],
+    bonusMin: session.bonusMin + bonusMin,
+    promoName: [session.promoName, promo.name].filter(Boolean).join(" · "),
+  };
+}
+
+/**
+ * Bonus/menu gratis tidak bergantung pada status lunas. Diskon hanya boleh
+ * selama ada sisa tagihan dan tidak boleh membuat pembayaran lama berlebih.
+ */
+export function promoApplicationAllowed(
+  promo: Promotion,
+  currentTotal: number,
+  nextTotal: number,
+  paid: number,
+) {
+  if (promoKind(promo) !== "discount") return true;
+  return currentTotal - paid > 0.5 && nextTotal + 0.5 >= paid;
+}
+
 /** Pesanan gratis dari promo Buy One Get One untuk satu menu yang baru dipesan. */
 export function bogoFreeOrders(
   promotions: Promotion[],
@@ -1425,6 +1458,13 @@ export function paidTotal(session: Session | null | undefined) {
   return (session?.settlements ?? []).reduce((sum, s) => sum + s.amount, 0);
 }
 
+/** Cabut tanda lunas lama hanya bila tagihan terbaru memang belum tertutup. */
+export function reopenPaidBill<T extends { paidAt?: number }>(bill: T, total: number, paid: number): T {
+  if (!bill.paidAt || paid + 0.5 >= total) return bill;
+  const { paidAt: _paidAt, ...reopened } = bill;
+  return reopened as T;
+}
+
 /** Nama metode pembayaran tunai. */
 export const CASH_METHOD = "Cash";
 
@@ -1696,6 +1736,23 @@ export function sessionBill(
     ...(manual && manual.value ? { manual } : fallbackManual ? { manual: fallbackManual } : {}),
 
   });
+}
+
+/** Selaraskan tanda lunas dengan tagihan dan seluruh pembayaran sesi terbaru. */
+export function refreshSessionPaymentStatus(
+  session: Session,
+  consoleType: ConsoleType,
+  cfg: PriceConfig,
+  at: number,
+): Session {
+  const methods = (session.settlements ?? []).flatMap((settlement) =>
+    settlement.payments?.length ? settlement.payments.map((row) => row.method) : [settlement.payment],
+  );
+  const bill = sessionBill(session, at, consoleType, cfg, {
+    member: Boolean(session.member),
+    card: methods.includes(CARD_PAYMENT_NAME),
+  });
+  return reopenPaidBill(session, bill.total, paidTotal(session));
 }
 
 /** Tagihan satu meja kafe lengkap dengan semua potongan. */
@@ -3115,19 +3172,19 @@ export function BillingProvider({ children }: { children: ReactNode }) {
 
   const addTime = useCallback<Ctx["addTime"]>(
     (stationId, extraMin) => {
-      mapStation(stationId, (s) => {
-        if (!s.session) return s;
-        const at = Date.now();
-        const overdueSeconds = Math.max(0, -remainingSeconds(s.session, at));
-        const originalMode = s.session.mode;
-        const baseDuration =
-          originalMode === "open"
-            ? Math.max(1, Math.ceil(elapsedSeconds(s.session, at) / 60))
-            : s.session.durationMin;
-        const nextDuration = Math.max(1, baseDuration + extraMin);
-        return {
-          ...s,
-          session: {
+      update((prev) => ({
+        ...prev,
+        stations: prev.stations.map((s) => {
+          if (s.id !== stationId || !s.session) return s;
+          const at = Date.now();
+          const overdueSeconds = Math.max(0, -remainingSeconds(s.session, at));
+          const originalMode = s.session.mode;
+          const baseDuration =
+            originalMode === "open"
+              ? Math.max(1, Math.ceil(elapsedSeconds(s.session, at) / 60))
+              : s.session.durationMin;
+          const nextDuration = Math.max(1, baseDuration + extraMin);
+          const changed: Session = {
             ...s.session,
             mode: "prepaid",
             // Tagihan hanya berubah sebesar tombol yang dipilih. Waktu lewat
@@ -3136,15 +3193,16 @@ export function BillingProvider({ children }: { children: ReactNode }) {
             ...(originalMode === "prepaid" && extraMin > 0 && overdueSeconds > 0
               ? { timerOffsetMs: (s.session.timerOffsetMs ?? 0) + overdueSeconds * 1000 }
               : {}),
-          },
-        };
-      });
+          };
+          return { ...s, session: refreshSessionPaymentStatus(changed, s.console, prev, at) };
+        }),
+      }));
       // Waktu bertambah: layar penuh "Waktu Habis" di TV langsung dilepas;
       // DeviceNotifyWatcher membatalkan alarm lama dan menjadwalkan ulang ke
       // waktu selesai yang baru.
       if (releaseAfterTimeChange(extraMin)) releaseStationScreen(stationId);
     },
-    [mapStation],
+    [update],
   );
 
 
@@ -3152,28 +3210,27 @@ export function BillingProvider({ children }: { children: ReactNode }) {
     (stationId, item, qty, mods, priceAdd) =>
       update((prev) => ({
         ...prev,
-        stations: prev.stations.map((s) =>
-          s.id === stationId && s.session
-            ? {
-                ...s,
-                session: {
-                  ...s.session,
-                  orders: mergeOrders(s.session.orders, [
-                    {
-                      id: `${item.id}-${Date.now()}`,
-                      menuId: item.id,
-                      name: item.name,
-                      price: item.price + (priceAdd ?? 0),
-                      qty,
-                      ...(mods && mods.length > 0 ? { mods } : {}),
-                    },
-                    // Promo Buy One Get One: menu hadiah langsung ikut masuk.
-                    ...bogoFreeOrders(prev.promotions, prev.menu, Date.now(), item, qty),
-                  ]),
-                },
-              }
-            : s,
-        ),
+        stations: prev.stations.map((s) => {
+          if (s.id !== stationId || !s.session) return s;
+          const at = Date.now();
+          const changed: Session = {
+            ...s.session,
+            orders: mergeOrders(s.session.orders, [
+              {
+                id: `${item.id}-${at}`,
+                menuId: item.id,
+                name: item.name,
+                price: item.price + (priceAdd ?? 0),
+                qty,
+                ...(mods && mods.length > 0 ? { mods } : {}),
+              },
+              // Promo Buy One Get One: menu hadiah langsung ikut masuk.
+              ...bogoFreeOrders(prev.promotions, prev.menu, at, item, qty),
+            ]),
+          };
+          // Pesanan baru dapat membuat sesi yang tadinya lunas punya sisa lagi.
+          return { ...s, session: refreshSessionPaymentStatus(changed, s.console, prev, at) };
+        }),
       })),
     [update],
   );
@@ -3483,32 +3540,33 @@ export function BillingProvider({ children }: { children: ReactNode }) {
                   ...(mins ? { minutes: mins } : {}),
                 });
               }
-              return { ...s, session: { ...s.session, addons } };
+              const changed: Session = { ...s.session, addons };
+              return { ...s, session: refreshSessionPaymentStatus(changed, s.console, prev, Date.now()) };
             }),
           };
         }),
       updateSessionAddon: (stationId, rowId, patch) =>
-        mapStation(stationId, (s) =>
-          s.session
-            ? {
-                ...s,
-                session: {
-                  ...s.session,
-                  addons: (s.session.addons ?? []).map((a) => {
-                    if (a.id !== rowId) return a;
-                    const next: SessionAddon = { ...a };
-                    if (typeof patch.qty === "number") next.qty = Math.max(1, Math.round(patch.qty));
-                    if (typeof patch.minutes === "number") {
-                      const mins = Math.round(patch.minutes);
-                      if (mins > 0) next.minutes = mins;
-                      else delete next.minutes;
-                    }
-                    return next;
-                  }),
-                },
-              }
-            : s,
-        ),
+        update((prev) => ({
+          ...prev,
+          stations: prev.stations.map((s) => {
+            if (s.id !== stationId || !s.session) return s;
+            const changed: Session = {
+              ...s.session,
+              addons: (s.session.addons ?? []).map((a) => {
+                if (a.id !== rowId) return a;
+                const next: SessionAddon = { ...a };
+                if (typeof patch.qty === "number") next.qty = Math.max(1, Math.round(patch.qty));
+                if (typeof patch.minutes === "number") {
+                  const mins = Math.round(patch.minutes);
+                  if (mins > 0) next.minutes = mins;
+                  else delete next.minutes;
+                }
+                return next;
+              }),
+            };
+            return { ...s, session: refreshSessionPaymentStatus(changed, s.console, prev, Date.now()) };
+          }),
+        })),
 
       removeSessionAddon: (stationId, rowId) =>
         mapStation(stationId, (s) =>
@@ -3537,20 +3595,20 @@ export function BillingProvider({ children }: { children: ReactNode }) {
         }));
       },
       setSessionDiscount: (stationId, patch) =>
-        mapStation(stationId, (s) =>
-          s.session
-            ? {
-                ...s,
-                session: {
-                  ...s.session,
-                  ...(patch.type ? { discountType: patch.type } : {}),
-                  ...(patch.value !== undefined
-                    ? { discountValue: Math.max(0, Math.round(patch.value)) }
-                    : {}),
-                },
-              }
-            : s,
-        ),
+        update((prev) => ({
+          ...prev,
+          stations: prev.stations.map((s) => {
+            if (s.id !== stationId || !s.session) return s;
+            const changed: Session = {
+              ...s.session,
+              ...(patch.type ? { discountType: patch.type } : {}),
+              ...(patch.value !== undefined
+                ? { discountValue: Math.max(0, Math.round(patch.value)) }
+                : {}),
+            };
+            return { ...s, session: refreshSessionPaymentStatus(changed, s.console, prev, Date.now()) };
+          }),
+        })),
       setStationConsole: (stationId, consoleType) =>
         mapStation(stationId, (s) => ({ ...s, console: consoleType })),
       changeSessionConsole: (stationId, consoleType) => {
@@ -4483,14 +4541,13 @@ export function BillingProvider({ children }: { children: ReactNode }) {
           if (!parent?.session) return prev;
           const ids = moved.map((row) => row.child.id);
           const stations = prev.stations.map((s) => {
-            if (s.id === parentStationId && s.session)
-              return {
-                ...s,
-                session: {
-                  ...s.session,
-                  orders: [...s.session.orders, ...moved.map((row) => row.order)],
-                },
+            if (s.id === parentStationId && s.session) {
+              const changed: Session = {
+                ...s.session,
+                orders: [...s.session.orders, ...moved.map((row) => row.order)],
               };
+              return { ...s, session: refreshSessionPaymentStatus(changed, s.console, prev, at) };
+            }
             if (!ids.includes(s.id)) return s;
             return { ...s, session: null };
 
@@ -4869,30 +4926,53 @@ export function BillingProvider({ children }: { children: ReactNode }) {
 
       givePromo: (target, promoId) => {
         const at = Date.now();
-        const promo = state.promotions.find((p) => p.id === promoId);
+        const current = stateRef.current;
+        const promo = current.promotions.find((p) => p.id === promoId);
         if (!promo || !promoInWindow(promo, at)) return false;
         const kind = promoKind(promo);
-        if (target.type === "station") {
-          const station = state.stations.find((s) => s.id === target.id);
-          if (!station?.session || station.session.paidAt) return false;
-          if (station.session.promoIds?.includes(promoId)) return false;
-        } else {
-          const table = state.cafeTables.find((t) => t.id === target.id);
-          if (!table) return false;
-          if (table.promoIds?.includes(promoId)) return false;
-          // Bonus jam rental hanya berlaku untuk sesi TV.
-          if (kind === "bonusHours") return false;
-        }
         // Hadiah menu (BOGO & menu gratis) langsung masuk sebagai pesanan harga 0.
         const gift = promo.freeMenuId
-          ? state.menu.find((m) => m.id === promo.freeMenuId)
+          ? current.menu.find((m) => m.id === promo.freeMenuId)
           : undefined;
         const giftLines =
           (kind === "freeMenu" || kind === "bogo") && gift
             ? [freeOrderLine(gift, promo.freeMenuQty ?? 1, promo.name)]
             : [];
-        const bonusMin =
-          kind === "bonusHours" ? Math.max(0, Math.round((promo.bonusHours ?? 0) * 60)) : 0;
+
+        if (target.type === "station") {
+          const station = current.stations.find((s) => s.id === target.id);
+          if (!station?.session || station.session.promoIds?.includes(promoId)) return false;
+          const paid = paidTotal(station.session);
+          const card = (station.session.settlements ?? []).some((settlement) =>
+            settlementSplits(settlement).some((row) => row.method === CARD_PAYMENT_NAME),
+          );
+          const ctx = { member: Boolean(station.session.member), card };
+          const currentTotal = sessionBill(station.session, at, station.console, current, ctx).total;
+          const candidate = applyPromoToSession(station.session, promo, giftLines);
+          const nextTotal = sessionBill(candidate, at, station.console, current, ctx).total;
+          if (!promoApplicationAllowed(promo, currentTotal, nextTotal, paid)) return false;
+        } else {
+          const table = current.cafeTables.find((t) => t.id === target.id);
+          if (!table || table.promoIds?.includes(promoId)) return false;
+          // Bonus jam rental hanya berlaku untuk sesi TV.
+          if (kind === "bonusHours") return false;
+          const paid = (table.settlements ?? []).reduce((sum, settlement) => sum + settlement.amount, 0);
+          const card = (table.settlements ?? []).some((settlement) =>
+            settlementSplits(settlement).some((row) => row.method === CARD_PAYMENT_NAME),
+          );
+          const ctx = { member: false, card };
+          const currentTotal = cafeBill(table.orders, at, current, ctx, undefined, table.promoIds).total;
+          const nextTotal = cafeBill(
+            [...table.orders, ...giftLines],
+            at,
+            current,
+            ctx,
+            undefined,
+            [...(table.promoIds ?? []), promoId],
+          ).total;
+          if (!promoApplicationAllowed(promo, currentTotal, nextTotal, paid)) return false;
+        }
+
         update((prev) => {
           const name =
             target.type === "station"
@@ -4904,19 +4984,8 @@ export function BillingProvider({ children }: { children: ReactNode }) {
                   ...prev,
                   stations: prev.stations.map((s) => {
                     if (s.id !== target.id || !s.session) return s;
-                    const ids = [...(s.session.promoIds ?? []), promoId];
-                    return {
-                      ...s,
-                      session: {
-                        ...s.session,
-                        promoIds: ids,
-                        orders: [...s.session.orders, ...giftLines],
-                        bonusMin: s.session.bonusMin + bonusMin,
-                        promoName: [s.session.promoName, promo.name]
-                          .filter(Boolean)
-                          .join(" · "),
-                      },
-                    };
+                    const changed = applyPromoToSession(s.session, promo, giftLines);
+                    return { ...s, session: refreshSessionPaymentStatus(changed, s.console, prev, at) };
                   }),
                 }
               : {
@@ -4965,16 +5034,14 @@ export function BillingProvider({ children }: { children: ReactNode }) {
                     const names = (s.session.promoName ?? "")
                       .split(" · ")
                       .filter((n) => n && n !== promo.name);
-                    return {
-                      ...s,
-                      session: {
-                        ...s.session,
-                        promoIds: ids,
-                        orders: dropGift(s.session.orders),
-                        bonusMin: Math.max(0, s.session.bonusMin - bonusMin),
-                        promoName: names.join(" · "),
-                      },
+                    const changed: Session = {
+                      ...s.session,
+                      promoIds: ids,
+                      orders: dropGift(s.session.orders),
+                      bonusMin: Math.max(0, s.session.bonusMin - bonusMin),
+                      promoName: names.join(" · "),
                     };
+                    return { ...s, session: refreshSessionPaymentStatus(changed, s.console, prev, Date.now()) };
                   }),
                 }
               : {
