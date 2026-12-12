@@ -400,7 +400,7 @@ export type Promotion = {
 };
 
 /** Jenis promo yang didukung aplikasi. */
-export type PromoKind = "discount" | "bonusHours" | "bogo" | "freeMenu";
+export type PromoKind = "discount" | "bonusHours" | "bogo" | "freeMenu" | "fnbBonus";
 
 export const PROMO_KINDS: { id: PromoKind; label: string; hint: string }[] = [
   { id: "discount", label: "Promo Diskon", hint: "Potongan persen atau nominal dari tagihan." },
@@ -418,6 +418,11 @@ export const PROMO_KINDS: { id: PromoKind; label: string; hint: string }[] = [
     id: "freeMenu",
     label: "Main X Jam Dapat Menu Gratis",
     hint: "Rental minimal sekian jam, menu hadiah masuk pesanan.",
+  },
+  {
+    id: "fnbBonus",
+    label: "Belanja F&B Dapat Bonus Jam",
+    hint: "Belanja F&B minimal sekian rupiah, dapat tambahan jam rental.",
   },
 ];
 
@@ -824,6 +829,34 @@ export function activePromos(promotions: Promotion[], now: number) {
 }
 
 
+/** Total belanja F&B berbayar pada sebuah sesi (hadiah gratis tidak dihitung). */
+export function fnbSpend(orders: OrderItem[]) {
+  return orders.reduce((sum, o) => sum + Math.max(0, o.price) * Math.max(0, o.qty), 0);
+}
+
+/** Menit bonus yang diberikan promo jenis bonus jam. */
+export function promoBonusMinutes(promo: Promotion) {
+  const kind = promoKind(promo);
+  return kind === "bonusHours" || kind === "fnbBonus"
+    ? Math.max(0, Math.round((promo.bonusHours ?? 0) * 60))
+    : 0;
+}
+
+/** Promo belanja F&B sudah memenuhi syarat untuk sesi ini. */
+export function fnbBonusEligible(promo: Promotion, session: Pick<Session, "orders">) {
+  return promoKind(promo) === "fnbBonus" && fnbSpend(session.orders) + 0.5 >= (promo.minSpend ?? 0);
+}
+
+/** Terapkan promo F&B otomatis yang baru memenuhi syarat. */
+export function applyAutoFnbBonus(session: Session, promotions: Promotion[], now: number): Session {
+  let next = session;
+  for (const promo of autoPromosOfKind(promotions, now, "fnbBonus")) {
+    if (next.promoIds?.includes(promo.id) || !fnbBonusEligible(promo, next)) continue;
+    next = applyPromoToSession(next, promo);
+  }
+  return next;
+}
+
 /** Tanda pada baris pesanan hadiah promo. */
 export const PROMO_FREE_TAG = "Promo";
 
@@ -845,10 +878,7 @@ export function applyPromoToSession(
   promo: Promotion,
   giftLines: OrderItem[] = [],
 ): Session {
-  const kind = promoKind(promo);
-  const bonusMin = kind === "bonusHours"
-    ? Math.max(0, Math.round((promo.bonusHours ?? 0) * 60))
-    : 0;
+  const bonusMin = promoBonusMinutes(promo);
   return {
     ...session,
     promoIds: [...(session.promoIds ?? []), promo.id],
@@ -3213,7 +3243,7 @@ export function BillingProvider({ children }: { children: ReactNode }) {
         stations: prev.stations.map((s) => {
           if (s.id !== stationId || !s.session) return s;
           const at = Date.now();
-          const changed: Session = {
+          const ordered: Session = {
             ...s.session,
             orders: mergeOrders(s.session.orders, [
               {
@@ -3228,6 +3258,8 @@ export function BillingProvider({ children }: { children: ReactNode }) {
               ...bogoFreeOrders(prev.promotions, prev.menu, at, item, qty),
             ]),
           };
+          // Promo belanja F&B otomatis: bonus jam begitu belanja mencapai minimal.
+          const changed = applyAutoFnbBonus(ordered, prev.promotions, at);
           // Pesanan baru dapat membuat sesi yang tadinya lunas punya sisa lagi.
           return { ...s, session: refreshSessionPaymentStatus(changed, s.console, prev, at) };
         }),
@@ -4942,6 +4974,7 @@ export function BillingProvider({ children }: { children: ReactNode }) {
         if (target.type === "station") {
           const station = current.stations.find((s) => s.id === target.id);
           if (!station?.session || station.session.promoIds?.includes(promoId)) return false;
+          if (kind === "fnbBonus" && !fnbBonusEligible(promo, station.session)) return false;
           const paid = paidTotal(station.session);
           const card = (station.session.settlements ?? []).some((settlement) =>
             settlementSplits(settlement).some((row) => row.method === CARD_PAYMENT_NAME),
@@ -4955,7 +4988,7 @@ export function BillingProvider({ children }: { children: ReactNode }) {
           const table = current.cafeTables.find((t) => t.id === target.id);
           if (!table || table.promoIds?.includes(promoId)) return false;
           // Bonus jam rental hanya berlaku untuk sesi TV.
-          if (kind === "bonusHours") return false;
+          if (kind === "bonusHours" || kind === "fnbBonus") return false;
           const paid = (table.settlements ?? []).reduce((sum, settlement) => sum + settlement.amount, 0);
           const card = (table.settlements ?? []).some((settlement) =>
             settlementSplits(settlement).some((row) => row.method === CARD_PAYMENT_NAME),
@@ -5017,8 +5050,7 @@ export function BillingProvider({ children }: { children: ReactNode }) {
           const giftTag = `${PROMO_FREE_TAG}: ${promo.name}`;
           const dropGift = (orders: OrderItem[]) =>
             orders.filter((o) => !(o.price === 0 && (o.mods ?? []).includes(giftTag)));
-          const bonusMin =
-            kind === "bonusHours" ? Math.max(0, Math.round((promo.bonusHours ?? 0) * 60)) : 0;
+          const bonusMin = promoBonusMinutes(promo);
           const name =
             target.type === "station"
               ? (prev.stations.find((s) => s.id === target.id)?.name ?? "TV")

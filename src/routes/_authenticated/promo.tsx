@@ -58,6 +58,8 @@ function promoSummary(promo: Promotion, menuName: (id?: string) => string) {
       return `Bayar ${promo.payHours ?? 0} jam dapat ${promo.bonusHours ?? 0} jam`;
     case "bogo":
       return `Beli ${promo.buyQty ?? 1}× ${menuName(promo.buyMenuId)} gratis ${promo.freeMenuQty ?? 1}× ${menuName(promo.freeMenuId)}`;
+    case "fnbBonus":
+      return `Belanja F&B min ${formatRupiah(promo.minSpend ?? 0)} dapat ${promo.bonusHours ?? 0} jam`;
     case "freeMenu":
       return `Main ${promo.minHours ?? 0} jam gratis ${promo.freeMenuQty ?? 1}× ${menuName(promo.freeMenuId)}`;
     default:
@@ -124,6 +126,12 @@ function PromoPage() {
         minSpend: Number(minSpend) || 0,
         maxDiscount: Number(maxDiscount) || 0,
       });
+    } else if (kind === "fnbBonus") {
+      if (Number(minSpend) <= 0 || Number(bonusHours) <= 0) {
+        toast.error("Isi minimal belanja F&B dan jam bonusnya");
+        return;
+      }
+      addPromotion({ ...base, minSpend: Number(minSpend), bonusHours: Number(bonusHours) });
     } else if (kind === "bonusHours") {
       if (Number(payHours) <= 0 || Number(bonusHours) <= 0) {
         toast.error("Isi jam bayar dan jam bonusnya");
@@ -262,6 +270,31 @@ function PromoPage() {
                   step={0.5}
                   value={payHours}
                   onChange={(e) => setPayHours(e.target.value)}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label>Dapat bonus (jam)</Label>
+                <Input
+                  type="number"
+                  min={0.5}
+                  step={0.5}
+                  value={bonusHours}
+                  onChange={(e) => setBonusHours(e.target.value)}
+                />
+              </div>
+            </div>
+          )}
+
+          {kind === "fnbBonus" && (
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label>Minimal belanja F&B (Rp)</Label>
+                <Input
+                  type="number"
+                  min={0}
+                  step={1000}
+                  value={minSpend}
+                  onChange={(e) => setMinSpend(e.target.value)}
                 />
               </div>
               <div className="space-y-1.5">

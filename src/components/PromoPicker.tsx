@@ -19,6 +19,8 @@ function promoValue(promo: Promotion): string {
       return `Bayar ${promo.payHours ?? 0} jam, bonus ${promo.bonusHours ?? 0} jam`;
     case "bogo":
       return `Beli ${promo.buyQty ?? 1}, gratis ${promo.freeMenuQty ?? 1}`;
+    case "fnbBonus":
+      return `Belanja F&B min ${formatRupiah(promo.minSpend ?? 0)}, bonus ${promo.bonusHours ?? 0} jam`;
     case "freeMenu":
       return `Main ${promo.minHours ?? 0} jam, dapat ${promo.freeMenuQty ?? 1} menu gratis`;
     default:
@@ -49,7 +51,7 @@ export function PromoPicker({
     (promo) =>
       !given.some((g) => g.id === promo.id) &&
       // Bonus jam rental hanya masuk akal untuk sesi TV.
-      !(target.type === "table" && promoKind(promo) === "bonusHours"),
+      !(target.type === "table" && ["bonusHours", "fnbBonus"].includes(promoKind(promo))),
   );
 
   if (available.length === 0 && given.length === 0) return null;
