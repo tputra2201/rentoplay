@@ -1,6 +1,6 @@
 # Roadmap
 
-- [ ] Promo pada sesi dengan sisa tagihan: buka kembali tanda lunas saat pesanan/waktu/sewa tambahan membuat tagihan melebihi pembayaran; bonus jam/menu gratis tetap dapat diberikan selama sesi aktif; diskon hanya memotong sisa tagihan tanpa membuat kelebihan bayar. Uji kasus MADRID Rp208.000 dengan pembayaran Rp80.000 dan pastikan nota/penerimaan lama tidak berlipat.
+- [x] Promo pada sesi dengan sisa tagihan: tanda lunas dibuka saat pesanan/waktu/sewa tambahan membuat tagihan melebihi pembayaran; bonus jam/menu gratis dapat diberikan selama sesi aktif; diskon hanya memotong sisa tanpa kelebihan bayar. Kasus MADRID Rp208.000−Rp80.000 dan HOLIBITE +60 menit lulus bersama seluruh 81 tes; build OK. Sesi MADRID asli sudah berakhir saat pemeriksaan baca-saja, tidak ada transaksi asli diubah. Publikasi web diperlukan.
 
 - [x] Laporan Pembayaran QRIS mencakup DP Reservasi, top-up/pembelian Playing Card dan pembayaran sesi aktif pada waktu penerimaan, tanpa hitung ganda penggunaan DP. Pengujian agregasi/regresi dan akun Cosmo Gaming DT: DP QRIS wawa Rp90.000 terbaca setelah reload, aplikasi DP Maurent Rp50.000 tidak dihitung kembali. Publikasi web masih diperlukan; APK tidak perlu dibuild ulang.
 
