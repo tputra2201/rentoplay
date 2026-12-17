@@ -1,6 +1,6 @@
 # Roadmap
 
-- [ ] DP Reservasi dengan Playing Card: scan/input kartu, validasi kartu dan saldo, pemotongan saldo + PAY-IN + reservasi dalam satu penyimpanan, nomor kartu pada rincian; perlu pengujian aturan dan alur kasir.
+- [x] DP Reservasi dengan Playing Card: scan/input kartu dan saran kartu pelanggan, validasi kartu aktif/saldo/shift, pemotongan saldo + riwayat kartu + PAY-IN + reservasi atomik, nomor kartu pada rincian. 102 tes lulus, 6 integrasi lama dilewati, build OK; alur browser Rp100.000−Rp5.000=Rp95.000 dan check-in tanpa potongan kedua terverifikasi tersinkron di RentoPlay Demo. Semua data uji dibersihkan, Station 02 dan modul demo dikembalikan. Perlu Publish untuk rentoplay.id.
 
 - [x] Perbaiki undangan pengelola toko: Pusat Kontrol dan API hanya menerima role Manager, termasuk default saat role tidak dikirim; role Installer/Admin/Kasir ditolak. Akun Semua Umurw di RentoPlay Demo telah diverifikasi menjadi Manager tanpa mengubah akun Developer. 96 tes lulus, 6 tes integrasi lama dilewati, build OK. Perlu Publish agar penguncian undangan berlaku di rentoplay.id.
 
