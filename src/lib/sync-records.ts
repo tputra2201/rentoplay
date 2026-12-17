@@ -1,4 +1,5 @@
 import type { BillingSnapshot } from "./billing-store";
+import { normalizeBusinessProfile } from "./business-profile";
 
 export type SyncRecord = {
   kind: string;
@@ -153,6 +154,7 @@ export function applyRecords(
 ): BillingSnapshot {
   const next: BillingSnapshot = {
     ...state,
+    businessProfile: normalizeBusinessProfile(state.businessProfile),
     stations: [...state.stations],
     menu: [...state.menu],
     paymentMethods: [...state.paymentMethods],
@@ -183,7 +185,9 @@ export function applyRecords(
       const payload = record.payload as Partial<BillingSnapshot>;
       for (const key of SETTINGS_KEYS) {
         if (payload[key] !== undefined) {
-          (next as Record<string, unknown>)[key] = payload[key];
+          (next as Record<string, unknown>)[key] = key === "businessProfile"
+            ? normalizeBusinessProfile(payload[key])
+            : payload[key];
         }
       }
       continue;

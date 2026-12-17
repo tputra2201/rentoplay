@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
+import { normalizeBusinessProfile } from "@/lib/business-profile";
 
 /**
  * Pusat kontrol Developer untuk seluruh store dalam satu aplikasi bersama.
@@ -321,7 +322,10 @@ export const Route = createFileRoute("/api/public/store-registry")({
           const oldModules = (oldProfile["modules"] ?? {}) as Record<string, unknown>;
           const nextProfile = {
             ...oldProfile,
-            modules: { ...oldModules, ...body.modules },
+            ...normalizeBusinessProfile({
+              ...oldProfile,
+              modules: { ...oldModules, ...body.modules },
+            }),
           };
           const { error } = await supabaseAdmin.from("store_data").upsert(
             {

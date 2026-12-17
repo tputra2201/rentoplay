@@ -39,6 +39,8 @@ import { captureIntent, saveIntentJournal, type DeleteScope, type IntentQueue } 
 import { businessProfilePatchForRole } from "./store-module-access";
 import { releaseAfterTimeChange, releaseStationScreen } from "./tv-notify";
 import { writeWithQuotaRecovery } from "./storage-quota";
+import { DEFAULT_BUSINESS_PROFILE, normalizeBusinessProfile, businessUnitLabel, type BusinessProfile } from "./business-profile";
+export { DEFAULT_BUSINESS_PROFILE, type BusinessProfile } from "./business-profile";
 
 /**
  * Waktu batas penutupan otomatis satu hari usaha: tepat pada jam tutup.
@@ -635,27 +637,6 @@ export function resolveModuleCategory(categories: CashCategory[], source: Module
   const account = found ? categoryAccount(found) : meta.account;
   return { ...cat, account, payout: isPayoutAccount(account) };
 }
-
-/** Modul aktif & label akun SALES bawaan per store. */
-export type BusinessProfile = {
-  modules: {
-    cafe: boolean;
-    booking: boolean;
-    playingCard: boolean;
-    /** Store lama tanpa nilai = aktif. */
-    rental: boolean;
-    finance: boolean;
-    tvConnect: boolean;
-  };
-  salesLabels: { rental: string; fnb: string; addon: string };
-  /** Sebutan unit sewa di layar, misal "TV", "Meja", "Lapangan". */
-  unitLabel: string;
-};
-export const DEFAULT_BUSINESS_PROFILE: BusinessProfile = {
-  modules: { cafe: true, booking: true, playingCard: true, rental: true, finance: true, tvConnect: true },
-  salesLabels: { rental: "RENTAL", fnb: "F&B", addon: "ADDITIONAL RENTAL" },
-  unitLabel: "TV",
-};
 
 /** Metode pembayaran yang boleh dipakai untuk beli kartu / top up saldo. */
 export const CARD_FUNDING_METHODS = [
@@ -1932,11 +1913,7 @@ function migrateState(raw: unknown): State {
     cardMemberDiscountPercent:
       parsed.cardMemberDiscountPercent ?? defaultState.cardMemberDiscountPercent,
     cardUsbReaderMode: parsed.cardUsbReaderMode ?? defaultState.cardUsbReaderMode,
-    businessProfile: {
-      modules: { ...DEFAULT_BUSINESS_PROFILE.modules, ...(parsed.businessProfile?.modules ?? {}) },
-      salesLabels: { ...DEFAULT_BUSINESS_PROFILE.salesLabels, ...(parsed.businessProfile?.salesLabels ?? {}) },
-      unitLabel: parsed.businessProfile?.unitLabel?.trim() || DEFAULT_BUSINESS_PROFILE.unitLabel,
-    },
+    businessProfile: normalizeBusinessProfile(parsed.businessProfile),
     cashCategories: (() => {
       const list = (parsed.cashCategories?.length
         ? parsed.cashCategories
@@ -6009,7 +5986,7 @@ export function playAlarm() {
 
 /** Sebutan unit sewa store ini (bawaan "TV"). */
 export function useUnitLabel() {
-  return useBilling().businessProfile.unitLabel.trim() || "TV";
+  return businessUnitLabel(useBilling().businessProfile?.unitLabel);
 }
 
 
