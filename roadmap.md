@@ -1,5 +1,7 @@
 # Roadmap
 
+- [x] Perbaiki undangan pengelola toko: Pusat Kontrol dan API hanya menerima role Manager, termasuk default saat role tidak dikirim; role Installer/Admin/Kasir ditolak. Akun Semua Umurw di RentoPlay Demo telah diverifikasi menjadi Manager tanpa mengubah akun Developer. 96 tes lulus, 6 tes integrasi lama dilewati, build OK. Perlu Publish agar penguncian undangan berlaku di rentoplay.id.
+
 - [x] Pulihkan akses RentoPlay Demo: profil parsial dilengkapi pada pemuatan lokal/sinkronisasi/Pusat Kontrol tanpa mengaktifkan modul nonaktif; data pusat Demo dilengkapi. Dashboard akun Installer asli, reload profil parsial dan simulasi tampilan Manager lulus tanpa error; 93 tes lulus, 6 tes integrasi lama dilewati, build OK. Login akun Manager pertama belum diuji langsung; publikasi diperlukan untuk pengaman web toko baru berikutnya.
 
 - [x] Opsi 1 otoritas modul: hanya Installer dapat mengubah modul dari Setup Store/Pusat Kontrol; Manager/Admin melihat status saja dan tetap dapat mengubah sebutan unit serta SALES labels. Klien dan store_apply_intents sama-sama menegakkan aturan; 89 tes lulus, tampilan Manager/Installer teruji tanpa error, dan RPC pusat teruji dalam transaksi rollback tanpa mengubah data toko. Perlu Publish untuk pembaruan tampilan web.

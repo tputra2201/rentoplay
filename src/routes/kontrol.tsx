@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { passwordSetupUrl } from "@/lib/app-url";
 import { updateBrandingCache, useBrandingRecord } from "@/lib/branding";
 import { toLogoDataUrl } from "@/lib/logo-image";
+import { STORE_MANAGER_ROLE } from "@/lib/store-manager-assignment";
 import {
   ShieldCheck,
   RefreshCw,
@@ -778,7 +779,7 @@ function ControlCenter() {
       id: selected.id,
       email: invite.email.trim(),
       full_name: invite.full_name.trim(),
-      role: "installer",
+      role: STORE_MANAGER_ROLE,
       redirect_to: passwordSetupUrl(),
     });
     if (json?.ok) {

@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { normalizeBusinessProfile } from "@/lib/business-profile";
+import { storeManagerAssignmentSchema } from "@/lib/store-manager-assignment";
 
 /**
  * Pusat kontrol Developer untuk seluruh store dalam satu aplikasi bersama.
@@ -67,14 +68,7 @@ const bodySchema = z.discriminatedUnion("action", [
     id: z.string().uuid(),
     modules: z.record(z.string().max(40), z.boolean()),
   }),
-  z.object({
-    action: z.literal("assign"),
-    id: z.string().uuid(),
-    email: z.string().email(),
-    full_name: z.string().max(200).default(""),
-    role: z.enum(["installer", "admin", "kasir"]).default("installer"),
-    redirect_to: z.string().url(),
-  }),
+  storeManagerAssignmentSchema,
 ]);
 
 function timingSafeEqual(a: string, b: string) {
