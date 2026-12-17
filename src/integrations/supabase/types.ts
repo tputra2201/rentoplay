@@ -30,6 +30,7 @@ export type Database = {
           release_date: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           app_icon_url?: string
           app_name?: string
@@ -70,6 +71,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           email?: string
@@ -102,6 +104,7 @@ export type Database = {
           store_name: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           base_url?: string
           city?: string
@@ -141,6 +144,7 @@ export type Database = {
           id: string
           must_change_password: boolean
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           full_name?: string
@@ -161,17 +165,18 @@ export type Database = {
           deleted: boolean
           entity_id: string
           kind: string
-          payload: Json
+          payload: NonNullable<Json>
           retired_session_before: number
           store_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           deleted?: boolean
           entity_id: string
           kind: string
-          payload?: Json
+          payload?: NonNullable<Json>
           retired_session_before?: number
           store_id: string
           updated_at?: string
@@ -181,7 +186,7 @@ export type Database = {
           deleted?: boolean
           entity_id?: string
           kind?: string
-          payload?: Json
+          payload?: NonNullable<Json>
           retired_session_before?: number
           store_id?: string
           updated_at?: string
@@ -204,6 +209,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -245,6 +251,7 @@ export type Database = {
           store_name: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           address?: string
           app_version?: string
@@ -283,7 +290,7 @@ export type Database = {
         Row: {
           active: boolean
           address: string
-          allowed_devices: Json
+          allowed_devices: NonNullable<Json>
           allowed_ips: string[]
           app_version: string
           city: string
@@ -301,10 +308,11 @@ export type Database = {
           store_name: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           active?: boolean
           address?: string
-          allowed_devices?: Json
+          allowed_devices?: NonNullable<Json>
           allowed_ips?: string[]
           app_version?: string
           city?: string
@@ -325,7 +333,7 @@ export type Database = {
         Update: {
           active?: boolean
           address?: string
-          allowed_devices?: Json
+          allowed_devices?: NonNullable<Json>
           allowed_ips?: string[]
           app_version?: string
           city?: string
@@ -352,6 +360,7 @@ export type Database = {
           store_id: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           device?: string
           last_seen_at?: string
@@ -381,6 +390,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -400,9 +410,12 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      developer_is_developer: { Args: never; Returns: boolean }
+      developer_is_developer: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
       developer_list_stores: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           active: boolean
           city: string

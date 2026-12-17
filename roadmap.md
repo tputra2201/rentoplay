@@ -1,5 +1,7 @@
 # Roadmap
 
+- [x] Opsi 1 otoritas modul: hanya Installer dapat mengubah modul dari Setup Store/Pusat Kontrol; Manager/Admin melihat status saja dan tetap dapat mengubah sebutan unit serta SALES labels. Klien dan store_apply_intents sama-sama menegakkan aturan; 89 tes lulus, tampilan Manager/Installer teruji tanpa error, dan RPC pusat teruji dalam transaksi rollback tanpa mengubah data toko. Perlu Publish untuk pembaruan tampilan web.
+
 - [x] Promo pada sesi dengan sisa tagihan: tanda lunas dibuka saat pesanan/waktu/sewa tambahan membuat tagihan melebihi pembayaran; bonus jam/menu gratis dapat diberikan selama sesi aktif; diskon hanya memotong sisa tanpa kelebihan bayar. Kasus MADRID Rp208.000−Rp80.000 dan HOLIBITE +60 menit lulus bersama seluruh 81 tes; build OK. Sesi MADRID asli sudah berakhir saat pemeriksaan baca-saja, tidak ada transaksi asli diubah. Publikasi web diperlukan.
 
 - [x] Laporan Pembayaran QRIS mencakup DP Reservasi, top-up/pembelian Playing Card dan pembayaran sesi aktif pada waktu penerimaan, tanpa hitung ganda penggunaan DP. Pengujian agregasi/regresi dan akun Cosmo Gaming DT: DP QRIS wawa Rp90.000 terbaca setelah reload, aplikasi DP Maurent Rp50.000 tidak dihitung kembali. Publikasi web masih diperlukan; APK tidak perlu dibuild ulang.

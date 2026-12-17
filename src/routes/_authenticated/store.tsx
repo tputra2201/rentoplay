@@ -10,7 +10,8 @@ import { friendlyDeviceName } from "@/lib/device-name";
 import { toLogoDataUrl } from "@/lib/logo-image";
 
 import { useBilling } from "@/lib/billing-store";
-import { isAdminLevel, useAuth } from "@/lib/auth";
+import { useAuth } from "@/lib/auth";
+import { canEditStoreModules, canViewStoreModules } from "@/lib/store-module-access";
 import { useDeviceAccess } from "@/lib/device-guard";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
@@ -799,7 +800,8 @@ const fields: {
 function ModulesSection() {
   const { role } = useAuth();
   const { businessProfile, setBusinessProfile } = useBilling();
-  if (!isAdminLevel(role)) return null;
+  const canEdit = canEditStoreModules(role);
+  if (!canViewStoreModules(role)) return null;
   const rows = [
     ["rental", "Rental", "Station, Pricing, dan timer sewa unit."],
     ["cafe", "Kafe (F&B)", "Menu kafe, meja kafe, dan pesanan makanan/minuman."],
@@ -813,9 +815,17 @@ function ModulesSection() {
       <div>
         <h2 className="font-display text-lg font-bold">Modul Aktif</h2>
         <p className="text-sm text-muted-foreground">
-          Matikan modul yang tidak dipakai store ini. Menunya disembunyikan, data lama tetap aman.
+          {canEdit
+            ? "Matikan modul yang tidak dipakai store ini. Menunya disembunyikan, data lama tetap aman."
+            : "Daftar modul ini ditetapkan oleh Installer melalui Pusat Kontrol. Data lama tetap aman saat modul dimatikan."}
         </p>
       </div>
+      {!canEdit && (
+        <div className="flex items-start gap-2 rounded-md border border-border bg-muted/30 p-3 text-sm text-muted-foreground">
+          <ShieldCheck className="mt-0.5 size-4 shrink-0" />
+          <p>Modul hanya dapat diubah oleh Installer. Anda tetap dapat mengubah sebutan unit sewa di bawah.</p>
+        </div>
+      )}
       <div className="space-y-1.5">
         <Label htmlFor="unit-label">Sebutan unit sewa</Label>
         <Input
@@ -835,6 +845,7 @@ function ModulesSection() {
             </span>
             <Switch
               checked={businessProfile.modules[key] !== false}
+              disabled={!canEdit}
               onCheckedChange={(v) => setBusinessProfile({ modules: { [key]: v } })}
               aria-label={`Modul ${label}`}
             />
@@ -906,6 +917,7 @@ function EarlyEndOfDaySection() {
 }
 
 function StorePage() {
+  const { role } = useAuth();
   const { store, loading } = useStoreInfo(true);
   const form: StoreForm = store
     ? {
@@ -951,7 +963,7 @@ function StorePage() {
       </div>
 
       <Tabs defaultValue="identity">
-        <TabsList className="setup-tabs-list"><TabsTrigger value="identity">Identitas</TabsTrigger><TabsTrigger value="operations">Operasional</TabsTrigger><TabsTrigger value="modules">Modul</TabsTrigger><TabsTrigger value="security">Keamanan</TabsTrigger><TabsTrigger value="devices">Perangkat</TabsTrigger><TabsTrigger value="logo">Logo</TabsTrigger></TabsList>
+        <TabsList className="setup-tabs-list"><TabsTrigger value="identity">Identitas</TabsTrigger><TabsTrigger value="operations">Operasional</TabsTrigger>{canViewStoreModules(role) && <TabsTrigger value="modules">Modul</TabsTrigger>}<TabsTrigger value="security">Keamanan</TabsTrigger><TabsTrigger value="devices">Perangkat</TabsTrigger><TabsTrigger value="logo">Logo</TabsTrigger></TabsList>
       <TabsContent value="operations" className="space-y-5"><OperatingHoursSection /><EarlyEndOfDaySection /></TabsContent>
       <TabsContent value="modules"><ModulesSection /></TabsContent>
       <TabsContent value="security"><SessionSecuritySection /></TabsContent>

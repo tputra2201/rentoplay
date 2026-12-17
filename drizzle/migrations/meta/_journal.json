@@ -50,6 +50,13 @@
       "when": 1795101135426,
       "tag": "0006_session_owned_receipts",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797465517035,
+      "tag": "0007_installer_only_store_modules",
+      "breakpoints": true
     }
   ]
 }

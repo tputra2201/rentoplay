@@ -36,6 +36,7 @@ import {
 import { ALARM_SOUNDS, type AlarmSound } from "./alarm";
 import { SETTINGS_KEYS } from "./sync-records";
 import { captureIntent, saveIntentJournal, type DeleteScope, type IntentQueue } from "./sync-intent";
+import { businessProfilePatchForRole } from "./store-module-access";
 import { releaseAfterTimeChange, releaseStationScreen } from "./tv-notify";
 import { writeWithQuotaRecovery } from "./storage-quota";
 
@@ -5367,15 +5368,17 @@ export function BillingProvider({ children }: { children: ReactNode }) {
         update((prev) => ({ ...prev, cardDiscountPercent: Math.min(100, Math.max(0, Math.round(value))) })),
       setCardMemberDiscountPercent: (value) =>
         update((prev) => ({ ...prev, cardMemberDiscountPercent: Math.min(100, Math.max(0, Math.round(value))) })),
-      setBusinessProfile: (patch) =>
+      setBusinessProfile: (patch) => {
+        const allowed = businessProfilePatchForRole(patch, actorRef.current.role);
         update((prev) => ({
           ...prev,
           businessProfile: {
-            modules: { ...prev.businessProfile.modules, ...(patch.modules ?? {}) },
-            salesLabels: { ...prev.businessProfile.salesLabels, ...(patch.salesLabels ?? {}) },
-            unitLabel: patch.unitLabel ?? prev.businessProfile.unitLabel,
+            modules: { ...prev.businessProfile.modules, ...(allowed.modules ?? {}) },
+            salesLabels: { ...prev.businessProfile.salesLabels, ...(allowed.salesLabels ?? {}) },
+            unitLabel: allowed.unitLabel ?? prev.businessProfile.unitLabel,
           },
-        })),
+        }));
+      },
       setCardUsbReaderMode: (value) => update((prev) => ({ ...prev, cardUsbReaderMode: Boolean(value) })),
       createCardBackup: (source = "manual") => {
         const cards = state.playingCards ?? [];
