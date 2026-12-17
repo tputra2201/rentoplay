@@ -19,6 +19,7 @@ import {
   type HistoryRecord,
   type PlayingCard,
 } from "@/lib/billing-store";
+import { newestCardEntriesFirst } from "@/lib/card-history";
 
 const CARD_TYPE_LABEL: Record<string, string> = {
   purchase: "Penjualan kartu",
@@ -144,7 +145,9 @@ export function CustomerDetailDialog({
                 </p>
               ) : (
                 cards.map((card) => {
-                  const cardHistory = cardEntries.filter((e) => e.cardId === card.id);
+                  const cardHistory = newestCardEntriesFirst(
+                    cardEntries.filter((e) => e.cardId === card.id),
+                  );
                   return (
                     <div key={card.id} className="space-y-2 rounded-lg border border-border p-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">

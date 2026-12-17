@@ -62,3 +62,5 @@
 - [x] Gabung tagihan TV+TV (satu nota) dan titip meja kafe ke TV induk
 - [x] Tarif konsol Cosmo Gaming TS ter-reset lagi — cari akar masalah & kunci permanen
 - [x] Menu Station: daftar station + IP + pesan/menit pengingat; layar penuh saat habis sampai dilepas kasir; identitas APK RenToPlay (perlu build ulang kedua APK)
+
+- [x] Riwayat pemakaian kartu Playing Card diurutkan terbaru dulu pada tab Riwayat, detail kartu, dan detail pelanggan. 4 tes urutan lulus, 106 tes total lulus, build OK. Alur browser pada RentoPlay Demo: 4 baris tampil 18.04.54 → 18.04.51 → 18.04.49 → 18.04.49. Kartu uji, catatan kas, pelanggan uji, dan modul demo dikembalikan seperti semula. Perlu Publish untuk rentoplay.id.

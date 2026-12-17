@@ -33,6 +33,7 @@ import {
 } from "@/lib/billing-store";
 import { ShiftLockedNotice, useShiftGate } from "@/components/ShiftGate";
 import { SetupHeading, SetupTable, DetailField } from "@/components/SetupTable";
+import { newestCardEntriesFirst } from "@/lib/card-history";
 
 export const Route = createFileRoute("/_authenticated/kartu")({
   head: () => ({
@@ -396,7 +397,7 @@ function CardListPanel() {
         detailTitle={(c) => `Kartu ${c.cardNumber}`}
         detailDescription={(c) => `Kode: ${c.cardCode?.trim() || "-"}`}
         renderDetail={(card) => {
-          const usage = cardEntries.filter((e) => e.cardId === card.id);
+          const usage = newestCardEntriesFirst(cardEntries.filter((e) => e.cardId === card.id));
           const pct = cardDiscountPercentFor(card, {
             cardDiscountPercent,
             cardMemberDiscountPercent,
@@ -546,7 +547,7 @@ function HistoryPanel() {
   const { cardEntries, playingCards } = useBilling();
   const [cardId, setCardId] = useState<string>(playingCards[0]?.id ?? "");
   const selectedId = playingCards.some((c) => c.id === cardId) ? cardId : (playingCards[0]?.id ?? "");
-  const entries = cardEntries.filter((e) => e.cardId === selectedId);
+  const entries = newestCardEntriesFirst(cardEntries.filter((e) => e.cardId === selectedId));
   return (
     <section className="surface-panel space-y-3 p-4 sm:p-6">
       <SetupHeading title="Riwayat Pemakaian Kartu" description="Lihat riwayat transaksi tiap kartu." />
