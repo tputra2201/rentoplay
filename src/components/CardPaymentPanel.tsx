@@ -137,12 +137,14 @@ export function CardPaymentPanel({
                 <PlusCircle className="size-4" /> Top up
               </Button>
             </div>
-            <CardFundingSelect
-              id={`${inputId}-topup-pay`}
-              value={topupPay}
-              onChange={setTopupPay}
-              label="Dibayar dengan"
-            />
+            {(notEnough || Number(topup) > 0) && (
+              <CardFundingSelect
+                id={`${inputId}-topup-pay`}
+                value={topupPay}
+                onChange={setTopupPay}
+                label="Metode bayar top up"
+              />
+            )}
             {shortage > 0 && (
               <button
                 type="button"
