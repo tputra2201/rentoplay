@@ -40,6 +40,7 @@ import { businessProfilePatchForRole } from "./store-module-access";
 import { releaseAfterTimeChange, releaseStationScreen } from "./tv-notify";
 import { writeWithQuotaRecovery } from "./storage-quota";
 import { DEFAULT_BUSINESS_PROFILE, normalizeBusinessProfile, businessUnitLabel, type BusinessProfile } from "./business-profile";
+import { bookingCardDepositProblem, buildBookingCardDeposit } from "./booking-card-deposit";
 export { DEFAULT_BUSINESS_PROFILE, type BusinessProfile } from "./business-profile";
 
 /**
@@ -369,6 +370,8 @@ export type Booking = {
   dpAmount?: number;
   /** Metode pembayaran DP. */
   dpPayment?: string;
+  /** Nomor kartu yang saldonya dipotong untuk DP Playing Card. */
+  dpCardNumber?: string;
   /** Penanda bahwa DP sudah dipakai sebagai pembayaran sesi. */
   dpUsedAt?: number;
 };
@@ -5424,7 +5427,33 @@ export function BillingProvider({ children }: { children: ReactNode }) {
       addBooking: (input) => {
         const conflict = state.bookings.some((item) => item.stationId === input.stationId && item.status !== "cancelled" && item.status !== "completed" && input.startAt < item.endAt && input.endAt > item.startAt);
         if (conflict) return false;
-        update((prev) => ({ ...prev, bookings: [{ ...input, id: `booking-${Date.now()}`, status: "confirmed" }, ...prev.bookings] }));
+        const stamp = Date.now();
+        const booking: Booking = { ...input, id: `booking-${stamp}`, status: "confirmed" };
+        const dpAmount = Math.round(input.dpAmount ?? 0);
+        if (dpAmount <= 0 || input.dpPayment !== CARD_PAYMENT_NAME) {
+          update((prev) => ({ ...prev, bookings: [booking, ...prev.bookings] }));
+          return true;
+        }
+
+        // DP Playing Card adalah satu transaksi: reservasi, saldo, riwayat kartu,
+        // dan PAY-IN berhasil bersama atau tidak sama sekali.
+        const card = findCardByNumber(state.playingCards, input.dpCardNumber ?? "");
+        if (!card || bookingCardDepositProblem({ shiftOpen, card, amount: dpAmount })) return false;
+        const category = resolveModuleCategory(state.cashCategories, "booking-dp");
+        const deposit = buildBookingCardDeposit({
+          booking,
+          card,
+          category,
+          at: stamp,
+          ...(actorRef.current.name ? { actorName: actorRef.current.name } : {}),
+        });
+        update((prev) => ({
+          ...prev,
+          bookings: [deposit.booking, ...prev.bookings],
+          playingCards: prev.playingCards.map((item) => item.id === card.id ? { ...item, balance: deposit.balanceAfter } : item),
+          cardEntries: [deposit.cardEntry, ...prev.cardEntries],
+          cashEntries: [deposit.cashEntry, ...prev.cashEntries],
+        }));
         return true;
       },
       updateBooking: (id, patch) => {

@@ -9,7 +9,9 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogT
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { useBilling, canCheckIn, bookingMinutes, formatRupiah, BOOKING_DP_CATEGORY_ID, BOOKING_DP_USED_CATEGORY_ID, CHECKIN_LEAD_MS, type BookingAddon, type BookingOrder, type BookingStatus } from "@/lib/billing-store";
+import { useBilling, canCheckIn, bookingMinutes, formatRupiah, findCardByNumber, CARD_PAYMENT_NAME, BOOKING_DP_CATEGORY_ID, BOOKING_DP_USED_CATEGORY_ID, CHECKIN_LEAD_MS, type BookingAddon, type BookingOrder, type BookingStatus } from "@/lib/billing-store";
+import { bookingCardDepositProblem } from "@/lib/booking-card-deposit";
+import { CardPaymentPanel } from "@/components/CardPaymentPanel";
 import { useCan } from "@/lib/use-can";
 
 /** Baris pemilih Additional Rental untuk reservasi (barang, jumlah, durasi). */
@@ -113,7 +115,7 @@ function localInputValue(date: Date) {
 }
 
 function BookingPage() {
-  const { bookings, stations, cafeTables, customers, paymentMethods, addBooking, updateBooking, removeBooking, addCashEntry } = useBilling();
+  const { bookings, stations, cafeTables, customers, paymentMethods, playingCards, shiftOpen, addBooking, updateBooking, removeBooking, addCashEntry } = useBilling();
   const allow = useCan();
   const initialStart = useMemo(() => { const date = new Date(); date.setMinutes(Math.ceil(date.getMinutes() / 30) * 30, 0, 0); return date; }, []);
   const [place, setPlace] = useState(stations[0] ? `s:${stations[0].id}` : "");
@@ -129,6 +131,10 @@ function BookingPage() {
   const [dp, setDp] = useState("");
   const activePayments = paymentMethods.filter((item) => item.active && (!item.modules || item.modules.includes("rental")));
   const [dpPayment, setDpPayment] = useState(activePayments[0]?.name ?? "Cash");
+  const [dpCardNumber, setDpCardNumber] = useState("");
+  const dpAmount = Math.max(0, Math.round(Number(dp) || 0));
+  const dpUsesCard = dpAmount > 0 && dpPayment === CARD_PAYMENT_NAME;
+  const dpCard = dpUsesCard ? findCardByNumber(playingCards, dpCardNumber) : undefined;
 
   const ordered = [...bookings].sort((a, b) => a.startAt - b.startAt);
   const now = Date.now();
@@ -140,6 +146,8 @@ function BookingPage() {
     setCustomerId(id);
     const customer = customers.find((item) => item.id === id);
     if (customer) { setName(customer.name); setPhone(customer.phone); }
+    const linkedCard = playingCards.find((card) => card.customerId === id);
+    setDpCardNumber(linkedCard?.cardNumber ?? "");
   };
 
   const submit = (event: React.FormEvent) => {
@@ -150,14 +158,31 @@ function BookingPage() {
     const minutes = durH * 60 + durM;
     const { target, stationId } = parsePlace(place);
     if (!stationId || !name.trim() || !Number.isFinite(startAt) || minutes <= 0) { toast.error("Lengkapi data reservasi — durasi minimal 1 menit"); return; }
-    const dpAmount = Math.max(0, Math.round(Number(dp) || 0));
-    const ok = addBooking({ stationId, target, ...(customerId ? { customerId } : {}), customerName: name.trim(), customerPhone: phone.trim(), startAt, endAt: startAt + minutes * 60000, notes, ...(target === "station" && addonRows.length ? { addons: addonRows } : {}), ...(orderRows.length ? { orders: orderRows } : {}), ...(dpAmount > 0 ? { dpAmount, dpPayment } : {}) });
-    if (!ok) { toast.error("Jadwal bentrok dengan reservasi lain pada unit/meja tersebut"); return; }
-    if (dpAmount > 0) {
+    if (dpUsesCard) {
+      const problem = bookingCardDepositProblem({ shiftOpen, card: dpCard, amount: dpAmount });
+      if (problem === "shift") { toast.error("Buka shift kasir sebelum menerima DP Playing Card"); return; }
+      if (problem === "missing") { toast.error("Kartu belum terdaftar!", { description: "Scan kartu atau ketik nomor/kode kartu yang sudah terdaftar." }); return; }
+      if (problem === "blocked") { toast.error("Kartu ini sedang diblokir"); return; }
+      if (problem === "balance" && dpCard) {
+        toast.error("Saldo kartu tidak mencukupi!", { description: `Saldo ${formatRupiah(dpCard.balance)}, dibutuhkan ${formatRupiah(dpAmount)}. Top up dulu pada panel kartu.` });
+        return;
+      }
+    }
+    const ok = addBooking({ stationId, target, ...(customerId ? { customerId } : {}), customerName: name.trim(), customerPhone: phone.trim(), startAt, endAt: startAt + minutes * 60000, notes, ...(target === "station" && addonRows.length ? { addons: addonRows } : {}), ...(orderRows.length ? { orders: orderRows } : {}), ...(dpAmount > 0 ? { dpAmount, dpPayment } : {}), ...(dpUsesCard && dpCard ? { dpCardNumber: dpCard.cardNumber } : {}) });
+    if (!ok) {
+      toast.error(dpUsesCard ? "Reservasi dan DP kartu belum disimpan" : "Jadwal bentrok dengan reservasi lain pada unit/meja tersebut", dpUsesCard ? { description: "Periksa bentrok jadwal, shift kasir, dan kartu lalu coba lagi." } : undefined);
+      return;
+    }
+    if (dpAmount > 0 && !dpUsesCard) {
       const cash = addCashEntry({ categoryId: BOOKING_DP_CATEGORY_ID, source: "booking-dp", amount: dpAmount, payment: dpPayment, note: `DP reservasi ${name.trim()}` });
       if (!cash) toast.error("DP belum tercatat di kas — buka shift kasir lebih dulu");
     }
-    toast.success("Reservasi berhasil ditambahkan"); setName(""); setPhone(""); setCustomerId(""); setNotes(""); setAddonRows([]); setOrderRows([]); setDp("");
+    if (dpUsesCard && dpCard) {
+      toast.success("Reservasi dan DP Playing Card berhasil disimpan", { description: `Kartu ${dpCard.cardNumber} dipotong ${formatRupiah(dpAmount)} · sisa saldo ${formatRupiah(dpCard.balance - dpAmount)}` });
+    } else {
+      toast.success("Reservasi berhasil ditambahkan");
+    }
+    setName(""); setPhone(""); setCustomerId(""); setNotes(""); setAddonRows([]); setOrderRows([]); setDp(""); setDpCardNumber("");
   };
 
   return <div className="space-y-8">
@@ -166,7 +191,7 @@ function BookingPage() {
       <form onSubmit={submit} className="surface-panel space-y-4 p-5">
         <div className="flex items-center gap-2"><Plus className="size-5 text-primary"/><h2 className="text-lg font-semibold">Reservasi baru</h2></div>
         <div className="space-y-1.5"><Label>Unit TV / Meja Kafe</Label><PlaceSelect value={place} onChange={setPlace}/></div>
-        <div className="space-y-1.5"><Label>Pelanggan tersimpan</Label><Select value={customerId || "guest"} onValueChange={(value) => value === "guest" ? setCustomerId("") : chooseCustomer(value)}><SelectTrigger><SelectValue/></SelectTrigger><SelectContent><SelectItem value="guest">Pelanggan baru / umum</SelectItem>{customers.map((item) => <SelectItem key={item.id} value={item.id}>{item.name} · {item.phone || "tanpa nomor"}</SelectItem>)}</SelectContent></Select></div>
+        <div className="space-y-1.5"><Label>Pelanggan tersimpan</Label><Select value={customerId || "guest"} onValueChange={(value) => { if (value === "guest") { setCustomerId(""); setDpCardNumber(""); } else chooseCustomer(value); }}><SelectTrigger><SelectValue/></SelectTrigger><SelectContent><SelectItem value="guest">Pelanggan baru / umum</SelectItem>{customers.map((item) => <SelectItem key={item.id} value={item.id}>{item.name} · {item.phone || "tanpa nomor"}</SelectItem>)}</SelectContent></Select></div>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1"><div className="space-y-1.5"><Label htmlFor="booking-name">Nama</Label><Input id="booking-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Nama pelanggan"/></div><div className="space-y-1.5"><Label htmlFor="booking-phone">Nomor HP</Label><Input id="booking-phone" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="08..."/></div></div>
         <div className="space-y-1.5"><Label htmlFor="booking-start">Mulai</Label><Input id="booking-start" type="datetime-local" value={start} onChange={(e) => setStart(e.target.value)}/></div>
         <div className="space-y-1.5"><Label>Durasi</Label><div className="grid grid-cols-2 gap-2"><div className="relative"><Input id="booking-duration-hours" type="number" min={0} max={24} value={durHours} onChange={(e) => setDurHours(e.target.value)} className="pr-12" aria-label="Durasi jam"/><span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">Jam</span></div><div className="relative"><Input id="booking-duration-minutes" type="number" min={0} max={59} value={durMinutes} onChange={(e) => setDurMinutes(e.target.value)} className="pr-14" aria-label="Durasi menit"/><span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">Menit</span></div></div></div>
@@ -177,6 +202,7 @@ function BookingPage() {
           <div className="space-y-1.5"><Label htmlFor="booking-dp">DP (uang muka)</Label><Input id="booking-dp" type="number" min={0} step={1000} value={dp} onChange={(e) => setDp(e.target.value)} placeholder="0"/></div>
           <div className="space-y-1.5"><Label>Metode pembayaran DP</Label><Select value={dpPayment} onValueChange={setDpPayment}><SelectTrigger><SelectValue/></SelectTrigger><SelectContent>{activePayments.map((item) => <SelectItem key={item.id} value={item.name}>{item.name}</SelectItem>)}</SelectContent></Select></div>
         </div>
+        {dpUsesCard && <CardPaymentPanel cardNumber={dpCardNumber} onCardNumberChange={setDpCardNumber} need={dpAmount} inputId="booking-dp-card-number"/>}
         <p className="text-xs text-muted-foreground">DP dicatat sebagai PAY-IN (bukan REVENUE) dan otomatis dipakai sebagai pembayaran saat check-in.</p>
         <Button className="w-full" type="submit" disabled={!allow("booking.buat")}><CalendarDays className="size-4"/> Simpan Reservasi</Button>
       </form>
@@ -302,7 +328,7 @@ function BookingRow({ item, stationName, locked, onStatus, onDelete }: { item: B
       {actions.length > 0 && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
     </div>
     {open && <div className="mt-3 space-y-2.5 border-t pt-3">
-      <DetailRow label="DP">{dpAmount > 0 ? <span className="flex flex-wrap items-center gap-x-2 gap-y-1"><span className="font-semibold">{formatRupiah(dpAmount)}</span><span className="text-muted-foreground">· {item.dpPayment || "Cash"}</span><Badge variant={item.dpUsedAt ? "secondary" : "outline"} className="text-[11px]">{item.dpUsedAt ? "Sudah dipakai" : "Dipakai otomatis saat check-in"}</Badge></span> : <span className="text-muted-foreground">tidak ada</span>}</DetailRow>
+      <DetailRow label="DP">{dpAmount > 0 ? <span className="flex flex-wrap items-center gap-x-2 gap-y-1"><span className="font-semibold">{formatRupiah(dpAmount)}</span><span className="text-muted-foreground">· {item.dpPayment || "Cash"}</span>{item.dpCardNumber && <span className="text-muted-foreground">· Kartu {item.dpCardNumber}</span>}<Badge variant={item.dpUsedAt ? "secondary" : "outline"} className="text-[11px]">{item.dpUsedAt ? "Sudah dipakai" : "Dipakai otomatis saat check-in"}</Badge></span> : <span className="text-muted-foreground">tidak ada</span>}</DetailRow>
       {addonText && <DetailRow label="Additional rental">{addonText}</DetailRow>}
       {orderText && <DetailRow label="Pesanan F&B">{orderText}</DetailRow>}
       {item.notes && <DetailRow label="Catatan">{item.notes}</DetailRow>}
@@ -356,7 +382,7 @@ function EditBookingDialog({ item }: { item: BookingItem }) {
         <div className="space-y-1.5"><Label htmlFor={`edit-notes-${item.id}`}>Catatan</Label><Input id={`edit-notes-${item.id}`} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Catatan opsional"/></div>
         {place.startsWith("s:") && <div className="space-y-1.5"><Label>Additional Rental</Label><AddonRowsEditor rows={addonRows} onChange={setAddonRows}/></div>}
         <div className="space-y-1.5"><Label>Pesanan Makanan & Minuman</Label><OrderRowsEditor rows={orderRows} onChange={setOrderRows}/></div>
-        {(item.dpAmount ?? 0) > 0 && <p className="text-sm text-muted-foreground">DP {formatRupiah(item.dpAmount ?? 0)} · {item.dpPayment || "Cash"}{item.dpUsedAt ? " · sudah dipakai saat check-in" : " · dipakai otomatis saat check-in"}</p>}
+        {(item.dpAmount ?? 0) > 0 && <p className="text-sm text-muted-foreground">DP {formatRupiah(item.dpAmount ?? 0)} · {item.dpPayment || "Cash"}{item.dpCardNumber ? ` · Kartu ${item.dpCardNumber}` : ""}{item.dpUsedAt ? " · sudah dipakai saat check-in" : " · dipakai otomatis saat check-in"}</p>}
       </div>
       <DialogFooter><Button variant="outline" onClick={() => setOpen(false)}>Batal</Button><Button onClick={save}>Simpan perubahan</Button></DialogFooter>
     </DialogContent>
