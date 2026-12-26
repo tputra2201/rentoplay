@@ -114,7 +114,19 @@ function dateTimeOf(ts: number) {
 
 function LaporanPage() {
   const { role } = useAuth();
-  const { rolePermissions, operatingHours, activeBusinessDay, businessProfile } = useBilling();
+  const { rolePermissions, operatingHours, activeBusinessDay, businessProfile, sync } = useBilling();
+  const [archiveStatus, setArchiveStatus] = useState<'loading' | 'ready' | 'offline' | 'error'>('loading');
+  const [archiveAttempt, setArchiveAttempt] = useState(0);
+  useEffect(() => {
+    let active = true;
+    setArchiveStatus('loading');
+    void sync.loadReports().then(ready => {
+      if (active) setArchiveStatus(ready ? 'ready' : 'offline');
+    }).catch(() => {
+      if (active) setArchiveStatus('error');
+    });
+    return () => { active = false; sync.releaseReports(); };
+  }, [sync.loadReports, sync.releaseReports, archiveAttempt]);
   const [pickedRange, setRangeState] = useState<ReportRange>(() => defaultRange("day"));
   const [touched, setTouched] = useState(false);
   const setRange = (r: ReportRange) => {
@@ -176,6 +188,16 @@ function LaporanPage() {
         <h1 className="text-3xl font-bold sm:text-4xl">Riwayat &amp; Laporan</h1>
       </header>
 
+      {archiveStatus === 'loading' ? (
+        <p role="status" className="surface-panel p-6">Memuat arsip laporan… Halaman kasir lain tetap dapat digunakan.</p>
+      ) : archiveStatus === 'error' ? (
+        <div role="alert" className="surface-panel p-6">
+          <p>Arsip laporan belum berhasil dimuat. Angka lengkap belum tersedia.</p>
+          <Button onClick={() => setArchiveAttempt(n => n + 1)}>Coba muat laporan lagi</Button>
+        </div>
+      ) : (
+      <>
+      {archiveStatus === 'offline' && <p role="alert" className="surface-panel p-4">Sedang offline. Hanya data tersimpan di perangkat yang ditampilkan; laporan lama dan total lengkap memerlukan internet.</p>}
       <Tabs key={first} defaultValue={first} className="space-y-4">
         <TabsList className="grid h-auto w-full grid-cols-2 gap-1 p-1 sm:grid-cols-3 lg:grid-cols-5">
           {tabs.map((t) => (
@@ -267,6 +289,8 @@ function LaporanPage() {
         </TabsContent>
       </div>
       </Tabs>
+      </>
+      )}
     </div>
   );
 }

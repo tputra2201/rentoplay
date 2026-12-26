@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import * as XLSX from "xlsx";
 import { Download, Upload, RotateCcw, Eraser } from "lucide-react";
 import { toast } from "sonner";
@@ -94,12 +94,29 @@ function fromRows(rows: Row[]): Row[] {
 
 function BackupPage() {
   const billing = useBilling();
-  const { exportSnapshot, replaceAll, resetAll, resetTransactions } = billing;
+  const { exportSnapshot, replaceAll, resetAll, resetTransactions, sync } = billing;
+  const [archiveReady, setArchiveReady] = useState(false);
+  const [archiveStatus, setArchiveStatus] = useState('Memuat arsip lengkap untuk backup…');
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let active = true;
+    setArchiveReady(false);
+    setArchiveStatus('Memuat arsip lengkap untuk backup…');
+    void sync.loadReports().then(ready => {
+      if (!active) return;
+      setArchiveReady(ready);
+      setArchiveStatus(ready ? '' : 'Backup, restore, dan reset memerlukan internet serta arsip lengkap.');
+    }).catch(() => {
+      if (active) setArchiveStatus('Arsip lengkap belum berhasil dimuat. Backup, restore, dan reset belum dapat digunakan.');
+    });
+    return () => { active = false; sync.releaseReports(); };
+  }, [sync.loadReports, sync.releaseReports, attempt]);
   const fileRef = useRef<HTMLInputElement>(null);
   const [confirmReset, setConfirmReset] = useState(false);
   const [confirmTrx, setConfirmTrx] = useState(false);
 
   const handleExport = () => {
+    if (!archiveReady) return;
     const snap = exportSnapshot();
     const wb = XLSX.utils.book_new();
 
@@ -131,6 +148,7 @@ function BackupPage() {
   };
 
   const handleImport = async (file: File) => {
+    if (!archiveReady) return;
     try {
       const wb = XLSX.read(await file.arrayBuffer(), { type: "array" });
       const snap = exportSnapshot();
@@ -194,6 +212,10 @@ function BackupPage() {
         <h1 className="text-3xl font-bold sm:text-4xl">Backup &amp; Restore</h1>
       </header>
 
+      {!archiveReady && <div role="status" className="surface-panel p-4">
+        <p>{archiveStatus}</p>
+        <Button variant="outline" onClick={() => setAttempt(n => n + 1)}>Muat ulang arsip backup</Button>
+      </div>}
       <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {counts.map((item) => (
           <div key={item.label} className="surface-panel p-5">
@@ -214,7 +236,7 @@ function BackupPage() {
             Nilainya bisa diedit langsung di Excel lalu dipulihkan kembali.
           </p>
         </div>
-        <Button onClick={handleExport}>
+        <Button disabled={!archiveReady} onClick={handleExport}>
           <Download className="size-4" /> Unduh file backup
         </Button>
       </section>
@@ -238,7 +260,7 @@ function BackupPage() {
             e.target.value = "";
           }}
         />
-        <Button variant="outline" onClick={() => fileRef.current?.click()}>
+        <Button disabled={!archiveReady} variant="outline" onClick={() => fileRef.current?.click()}>
           <Upload className="size-4" /> Pilih file backup
         </Button>
       </section>
@@ -252,7 +274,7 @@ function BackupPage() {
             aktivitas. Semua data di menu Setup tetap tersimpan.
           </p>
         </div>
-        <Button variant="outline" onClick={() => setConfirmTrx(true)}>
+        <Button disabled={!archiveReady} variant="outline" onClick={() => setConfirmTrx(true)}>
           <Eraser className="size-4" /> Reset Semua Transaksi
         </Button>
 
@@ -269,7 +291,7 @@ function BackupPage() {
             Sebaiknya unduh backup dulu.
           </p>
         </div>
-        <Button variant="destructive" onClick={() => setConfirmReset(true)}>
+        <Button disabled={!archiveReady} variant="destructive" onClick={() => setConfirmReset(true)}>
           <RotateCcw className="size-4" /> Reset semua data
         </Button>
       </section>
@@ -288,6 +310,7 @@ function BackupPage() {
           <AlertDialogFooter>
             <AlertDialogCancel>Batal</AlertDialogCancel>
             <AlertDialogAction
+              disabled={!archiveReady}
               onClick={() => {
                 resetTransactions();
                 toast.success("Semua transaksi sudah dihapus");
@@ -312,6 +335,7 @@ function BackupPage() {
           <AlertDialogFooter>
             <AlertDialogCancel>Batal</AlertDialogCancel>
             <AlertDialogAction
+              disabled={!archiveReady}
               onClick={() => {
                 resetAll();
                 toast.success("Data dikembalikan ke pengaturan awal");

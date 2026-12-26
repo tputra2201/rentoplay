@@ -39,6 +39,7 @@ import { captureIntent, saveIntentJournal, type DeleteScope, type IntentQueue } 
 import { businessProfilePatchForRole } from "./store-module-access";
 import { releaseAfterTimeChange, releaseStationScreen } from "./tv-notify";
 import { writeWithQuotaRecovery } from "./storage-quota";
+import { operationalSnapshot, shouldRecordLog } from "./operational-cache";
 import { DEFAULT_BUSINESS_PROFILE, normalizeBusinessProfile, businessUnitLabel, type BusinessProfile } from "./business-profile";
 import { bookingCardDepositProblem, buildBookingCardDeposit } from "./booking-card-deposit";
 export { DEFAULT_BUSINESS_PROFILE, type BusinessProfile } from "./business-profile";
@@ -1209,6 +1210,8 @@ export const defaultTvNotice: TvNotice = {
 };
 
 type State = {
+  /** Pull cursor committed together with this working snapshot. */
+  cacheCursor?: string;
   /**
    * Store pemilik seluruh data di perangkat ini. Semua data hanya boleh dikirim
    * ke store ini; kalau perangkat masuk ke store lain, data lokal dibuang dulu.
@@ -2642,7 +2645,7 @@ export function BillingProvider({ children }: { children: ReactNode }) {
   // aplikasi berjalan dari isi bawaan sehingga tidak boleh mengirim pengaturan
   // penting (Jenis Konsol & Tarif) ke pusat sebelum menerima data store.
   const [storageLoaded, setStorageLoaded] = useState(false);
-  const storageWarnedRef = useRef(false);
+  const lastStoredRef = useRef<State | null>(null);
   // Pengaturan penting yang benar-benar diubah dari perangkat ini. Hanya kunci
   // di daftar ini yang boleh dikirim ke pusat, sehingga perangkat yang datanya
   // tergerus tidak pernah menimpa Jenis Konsol & Tarif store dengan bawaan.
@@ -2688,7 +2691,7 @@ export function BillingProvider({ children }: { children: ReactNode }) {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (raw) {
-        const loaded = migrateState(JSON.parse(raw));
+        const loaded = operationalSnapshot(migrateState(JSON.parse(raw)));
         setRawState(loaded);
         setStorageLoaded(true);
         // Sekali saja: pengaturan yang isinya sudah berbeda dari bawaan aplikasi
@@ -2714,36 +2717,21 @@ export function BillingProvider({ children }: { children: ReactNode }) {
   }, [markSettingsDirty]);
 
   useEffect(() => {
-    if (!hydrated) return;
-    const write = (value: State) => {
+    if (!hydrated || lastStoredRef.current === state) return;
+    // The transaction journal is already durable. Save only the small working
+    // cache after React has painted, never serialize the report archive.
+    const timer = setTimeout(() => {
+      const cached = operationalSnapshot(state);
       try {
-        writeWithQuotaRecovery(localStorage, STORAGE_KEY, JSON.stringify(value));
-        return true;
+        writeWithQuotaRecovery(localStorage, STORAGE_KEY, JSON.stringify(cached));
+        lastStoredRef.current = state;
+        setStorageLoaded(true);
       } catch {
-        return false;
+        // Failed working-cache writes are not failed transactions. The journal
+        // remains intact; warn only when its own durable write actually fails.
       }
-    };
-    if (write(state)) {
-      setStorageLoaded(true);
-      return;
-    }
-    // Penyimpanan perangkat penuh: simpan ulang tanpa Log Book & riwayat lama
-    // (keduanya tetap aman di pusat) supaya data hari ini tidak ikut hilang.
-    const trimmed: State = {
-      ...state,
-      logEntries: state.logEntries.slice(-300),
-      history: state.history.slice(-300),
-    };
-    const saved = write(trimmed);
-    if (saved) setStorageLoaded(true);
-    if (!storageWarnedRef.current) {
-      storageWarnedRef.current = true;
-      toast.warning(
-        saved
-          ? "Penyimpanan perangkat hampir penuh. Log Book dan riwayat lama di perangkat ini dipangkas — datanya tetap ada di laporan."
-          : "Penyimpanan browser penuh. Jangan hapus data aplikasi atau tutup aplikasi; hubungkan internet agar transaksi dapat dikirim.",
-      );
-    }
+    }, 250);
+    return () => clearTimeout(timer);
   }, [state, hydrated]);
 
   // Timer is derived from stored timestamps, so a refresh, a device restart,
@@ -2774,7 +2762,7 @@ export function BillingProvider({ children }: { children: ReactNode }) {
     const onStorage = (event: StorageEvent) => {
       if (event.key !== STORAGE_KEY || !event.newValue) return;
       try {
-        setRawState(migrateState(JSON.parse(event.newValue)));
+        setRawState(operationalSnapshot(migrateState(JSON.parse(event.newValue))));
       } catch {
         /* ignore corrupt payload from other tab */
       }
@@ -3291,7 +3279,7 @@ export function BillingProvider({ children }: { children: ReactNode }) {
   }
 
   /** Tambahkan satu baris log book ke state. */
-  const withLog = useCallback((prev: State, action: string, detail = ""): State => ({
+  const withLog = useCallback((prev: State, action: string, detail = ""): State => !shouldRecordLog(action) ? prev : ({
     ...prev,
     logEntries: [
       {
@@ -3311,38 +3299,6 @@ export function BillingProvider({ children }: { children: ReactNode }) {
       update((prev) => withLog(prev, action, detail ?? "")),
     [update, withLog],
   );
-
-  // Catat masuk dan keluar pengguna ke log book. Penanda di perangkat menjaga
-  // agar memuat ulang halaman tidak dianggap masuk lagi.
-  const LOGIN_MARK = "billing.logged-in-user";
-  useEffect(() => {
-    const uid = authSession?.user.id ?? null;
-    let previous: string | null = null;
-    try {
-      previous = localStorage.getItem(LOGIN_MARK);
-    } catch {
-      previous = null;
-    }
-    if (uid) {
-      if (previous !== uid) {
-        try {
-          localStorage.setItem(LOGIN_MARK, uid);
-        } catch {
-          /* penyimpanan tidak tersedia */
-        }
-        addLog("Masuk aplikasi", user?.email ?? "");
-      }
-      return;
-    }
-    if (previous) {
-      try {
-        localStorage.removeItem(LOGIN_MARK);
-      } catch {
-        /* penyimpanan tidak tersedia */
-      }
-      addLog("Keluar aplikasi", actorRef.current.name);
-    }
-  }, [authSession?.user.id, addLog, user?.email]);
 
   // Seluruh data di perangkat terikat ke satu store. Begitu store pengguna
   // diketahui, data lokal dari store lain dibuang sebelum satu baris pun
@@ -5507,7 +5463,9 @@ export function BillingProvider({ children }: { children: ReactNode }) {
             `${prev.history.length} nota`,
           ),
         )),
-      resetTransactions: () => explicitDelete("all", () =>
+      resetTransactions: () => {
+        sync.requireReports();
+        return explicitDelete("all", () =>
         update((prev) =>
           withLog(
             {
@@ -5537,7 +5495,8 @@ export function BillingProvider({ children }: { children: ReactNode }) {
             "Reset semua transaksi",
             `${prev.history.length} nota · ${prev.cashEntries.length} catatan kas · ${prev.bookings.length} reservasi · ${prev.playingCards.length} playing card`,
           ),
-        )),
+        ));
+      },
 
       addCashCategory: (input) => {
         const name = input.name.trim();
@@ -5886,15 +5845,17 @@ export function BillingProvider({ children }: { children: ReactNode }) {
             `${next.idleMinutes === 0 ? "Keluar otomatis dimatikan" : `Keluar otomatis ${next.idleMinutes} menit`} · Alarm ${next.alarmEnabled ? next.alarmSound : "mati"}`,
           );
         }),
-      exportSnapshot: () => JSON.parse(JSON.stringify(state)) as State,
+      exportSnapshot: () => { sync.requireReports(); return JSON.parse(JSON.stringify(state)) as State; },
 
       replaceAll: (data) => {
+        sync.requireReports();
         // Pemulihan dari berkas cadangan memang dimaksudkan menimpa pusat.
         markSettingsDirty("consoleTypes", "rates", "consoleDiscounts");
         explicitDelete("all", () => setState({ ...migrateState(data), storeId: state.storeId }));
         update((prev) => withLog(prev, "Pulihkan data dari berkas cadangan"));
       },
       resetAll: () => {
+        sync.requireReports();
         explicitDelete("all", () => setState({ ...JSON.parse(JSON.stringify(defaultState)), storeId: state.storeId } as State));
         update((prev) => withLog(prev, "Reset seluruh data aplikasi"));
       },

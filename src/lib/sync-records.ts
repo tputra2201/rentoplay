@@ -179,6 +179,7 @@ export function applyRecords(
   };
 
 
+  const mergedLists = new Map<string, Map<string, AnyRow>>();
   for (const record of records) {
     if (record.kind === SETTINGS_KIND) {
       if (record.deleted) continue;
@@ -194,15 +195,16 @@ export function applyRecords(
     }
     const listName = LIST_KINDS[record.kind as ListKind];
     if (!listName) continue;
-    const list = next[listName] as unknown as AnyRow[];
-    const index = list.findIndex((row) => row.id === record.entity_id);
-    if (record.deleted) {
-      if (index >= 0) list.splice(index, 1);
-      continue;
+    let list = mergedLists.get(listName);
+    if (!list) {
+      list = new Map((next[listName] as unknown as AnyRow[]).map(row => [row.id, row]));
+      mergedLists.set(listName, list);
     }
-    const row = { ...(record.payload as AnyRow), id: record.entity_id };
-    if (index >= 0) list[index] = row;
-    else list.push(row);
+    if (record.deleted) list.delete(record.entity_id);
+    else list.set(record.entity_id, { ...(record.payload as AnyRow), id: record.entity_id });
+  }
+  for (const [name, list] of mergedLists) {
+    (next as Record<string, unknown>)[name] = [...list.values()];
   }
 
   if (!next.cashGroups.length) {
