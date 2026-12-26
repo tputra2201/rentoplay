@@ -1,6 +1,6 @@
 # Roadmap
 
-- [ ] Ringankan kasir: baseline operasional terbatas, cache lokal dipakai ulang dengan pull perubahan, arsip dimuat hanya di laporan, tanpa log masuk/keluar dan notifikasi pemadatan rutin; lindungi antrean offline dan shift aktif.
+- [x] Ringankan kasir: baseline 300 nota/200 log dengan seluruh nota shift/sesi/meja aktif; cache + cursor atomik dipakai ulang, audit operasional tiap 1 jam; arsip hanya saat Reports/Backup, backup/reset/restore wajib arsip lengkap; tanpa log masuk/keluar dan peringatan pemadatan rutin. Browser akun aktif dengan arsip simulasi: pindah Kasir tanpa baseline, Backup 1.500 nota lengkap, reload memakai perubahan; tidak menulis transaksi toko. Pengujian regresi cache/offline/keuangan lulus; perlu Publish dan uji kecepatan tablet toko pengguna.
 
 - [x] DP Reservasi dengan Playing Card: scan/input kartu dan saran kartu pelanggan, validasi kartu aktif/saldo/shift, pemotongan saldo + riwayat kartu + PAY-IN + reservasi atomik, nomor kartu pada rincian. 102 tes lulus, 6 integrasi lama dilewati, build OK; alur browser Rp100.000−Rp5.000=Rp95.000 dan check-in tanpa potongan kedua terverifikasi tersinkron di RentoPlay Demo. Semua data uji dibersihkan, Station 02 dan modul demo dikembalikan. Perlu Publish untuk rentoplay.id.
 

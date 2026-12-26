@@ -574,18 +574,20 @@ export function useStoreSync(options: {
     if (reportLoadedStoreRef.current === storeId) return true;
     if (!navigator.onLine) return false;
     const request = ++reportRequestRef.current;
-    const initial = new Map([...stateRef.current.history.map(h => [`history:${h.id}`, canonical(h)] as const), ...stateRef.current.logEntries.map(h => [`log_entry:${h.id}`, canonical(h)] as const)]);
+    const initial = new Map<string, string>([...stateRef.current.history.map(h => [`history:${h.id}`, canonical(h)] as const), ...stateRef.current.logEntries.map(h => [`log_entry:${h.id}`, canonical(h)] as const)]);
     const result = await fetchAllStoreData(storeId, null, true, true);
     if (result.error) throw new Error(result.error.message);
     if (request !== reportRequestRef.current || stateRef.current.storeId !== storeId || !reportsRef.current) return false;
     // Merge, never clear: actions performed during this read remain authoritative.
-    const current = new Map([...stateRef.current.history.map(h => [`history:${h.id}`, canonical(h)] as const), ...stateRef.current.logEntries.map(h => [`log_entry:${h.id}`, canonical(h)] as const)]);
+    const current = new Map<string, string>([...stateRef.current.history.map(h => [`history:${h.id}`, canonical(h)] as const), ...stateRef.current.logEntries.map(h => [`log_entry:${h.id}`, canonical(h)] as const)]);
     const archive = result.data.filter(r => {
       if (r.kind !== 'history' && r.kind !== 'log_entry') return false;
       const key = recordKey(r.kind, r.entity_id);
       if (deletedDuringReadRef.current.has(key)) return false;
       // Preserve both edits and explicit deletions made while the read ran.
-      return current.get(key) === initial.get(key);
+      const now = current.get(key);
+      const before = initial.get(key);
+      return now === undefined || before === undefined || now === before;
     });
     noteShadow(archive);
     applyRemote(prev => applyRecords(applyRecords(prev, archive), pendingRows(storeId)));

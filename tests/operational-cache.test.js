@@ -31,3 +31,8 @@ test('login/logout are skipped but cashier transaction logs remain', () => {
   expect(shouldRecordLog('Akhiri sesi')).toBe(true);
   expect(shouldRecordLog('Cash Close Out')).toBe(true);
 });
+test('open cafe bills keep receipts from their opening time even when shift is newer', () => {
+  const source = state({ cafeTables: [{ openedAt: 5 }], shifts: [{ openedAt: 400 }], history: Array.from({ length: 500 }, (_, i) => ({ id: `h${i}`, endAt: i })) });
+  expect(operationalReceiptFloor(source)).toBe(5);
+  expect(operationalSnapshot(source).history).toHaveLength(495);
+});
