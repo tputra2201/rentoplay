@@ -1,13 +1,19 @@
 /**
  * Notifikasi langsung ke aplikasi RenToPlay TV di setiap station (jaringan lokal).
- * Hanya bisa dari aplikasi Android kasir: alarm dijadwalkan oleh Android
+ * Dari aplikasi Android/Windows kasir: alarm dijadwalkan secara native
  * sehingga tetap berjalan walau aplikasi di latar belakang. IP per station
  * dan pengaturan pesan disimpan di perangkat ini.
  */
 const KEY = "rentoplay.tvIps";
 const CFG_KEY = "rentoplay.tvNotifyConfig";
+function ipStorageKey() {
+  if (typeof window === "undefined" || !window.RenToPlayDesktop) return KEY;
+  try { return `${KEY}.store.${JSON.parse(localStorage.getItem("billing-store-info-v1") || "{}").id || ""}`; } catch { return `${KEY}.store.`; }
+}
 
 type TvBridge = {
+  /** Windows: reconcile store-local targets before submitting alarms. */
+  setTargets?: (json: string) => void;
   sendNow: (ip: string, title: string, message: string, level: string) => void;
   schedule: (key: string, ip: string, name: string, endMs: number) => void;
   cancel: (key: string) => void;
@@ -76,7 +82,7 @@ export function releaseStationScreen(stationId: string): "sent" | "no-bridge" | 
 export function tvIps(): Record<string, string> {
   if (typeof window === "undefined") return {};
   try {
-    return JSON.parse(localStorage.getItem(KEY) || "{}") as Record<string, string>;
+    return JSON.parse(localStorage.getItem(ipStorageKey()) || "{}") as Record<string, string>;
   } catch {
     return {};
   }
@@ -86,7 +92,8 @@ export function setTvIp(stationId: string, ip: string) {
   const all = tvIps();
   if (ip.trim()) all[stationId] = ip.trim();
   else delete all[stationId];
-  localStorage.setItem(KEY, JSON.stringify(all));
+  localStorage.setItem(ipStorageKey(), JSON.stringify(all));
+  window.dispatchEvent(new Event("rentoplay:tv-settings-updated"));
 }
 
 export function tvConfig(): TvNotifyConfig {
@@ -101,6 +108,7 @@ export function tvConfig(): TvNotifyConfig {
 
 export function saveTvConfig(cfg: TvNotifyConfig) {
   localStorage.setItem(CFG_KEY, JSON.stringify(cfg));
+  window.dispatchEvent(new Event("rentoplay:tv-settings-updated"));
 }
 
 export function messageLines(message: string): string[] {

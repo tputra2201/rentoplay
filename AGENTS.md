@@ -44,3 +44,4 @@
 - Persist only the bounded operational snapshot and its own pull cursor; load archival receipts/logs on report demand without creating intents. Why: avoid quota stalls and never skip updates after restart.
 
 - Windows desktop packaging lives in electron/ and loads the published primary HTTPS site with an isolated persistent session and sandbox; never bundle server secrets or expose Node to site code. Why: preserve Cloud functions and cashier data without copying credentials.
+- Windows LG controls use main-frame IPC, private IPv4 targets, encrypted store-scoped pairing keys and pinned TV certificates; native alarms reconcile active store sessions, and expiry serves a token/IP-restricted read-only LAN page. Why: support LG without exposing Node or cashier data; physical compatibility needs field testing.

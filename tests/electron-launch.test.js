@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import security from "../electron/security.cjs";
+import path from "node:path";
 
 async function launch(singleInstance = true) {
   const events = new Map();
@@ -31,8 +32,10 @@ async function launch(singleInstance = true) {
       setName() {}, requestSingleInstanceLock: () => singleInstance,
       on: (name, handler) => events.set(name, handler),
       whenReady: () => Promise.resolve(), quit: () => { quit = true; }, getVersion: () => "1.0.0",
+      getPath: () => "/tmp/rentoplay-launch-test",
     },
     BrowserWindow: Window,
+    ipcMain: { handle: (name, handler) => events.set(name, handler) }, safeStorage: {}, powerSaveBlocker: { start: () => 1, stop() {} },
     Menu: { buildFromTemplate: (menu) => menu, setApplicationMenu() {} },
     dialog: { showMessageBox: () => Promise.resolve() },
     shell: { openExternal: (url) => { external.push(url); return Promise.resolve(); } },
@@ -45,7 +48,7 @@ async function launch(singleInstance = true) {
     } },
   };
   runInNewContext(readFileSync(new URL("../electron/main.cjs", import.meta.url), "utf8"), {
-    require: (name) => name === "electron" ? electron : security, URL,
+    require: (name) => name === "electron" ? electron : name === "node:path" ? path : name === "./tv-service.cjs" ? { createTvService: () => ({ close() {}, invoke: async () => ({ ok: true }) }) } : security, URL, __dirname: "/dev-server/electron",
   });
   await Promise.resolve();
   return { windows, events, permissions, external, quit };
@@ -82,4 +85,16 @@ test("menjalankan lagi memulihkan jendela yang sama", async () => {
   const second = await launch(false);
   expect(second.quit).toBe(true);
   expect(second.windows).toHaveLength(0);
+});
+
+test("kontrol native menolak subframe dan jendela selain kasir utama", async () => {
+  const { windows, events } = await launch();
+  const contents = windows[0].webContents;
+  contents.mainFrame = { url: "https://rentoplay.id/station" };
+  const invoke = events.get("rentoplay:tv");
+  expect(await invoke({ sender: contents, senderFrame: contents.mainFrame }, "targets", [])).toEqual({ ok: true });
+  await expect(invoke({ sender: contents, senderFrame: { url: "https://rentoplay.id/station" } }, "wake", [])).rejects.toThrow();
+  await expect(invoke({ sender: {}, senderFrame: contents.mainFrame }, "wake", [])).rejects.toThrow();
+  contents.mainFrame.url = "https://evil.example";
+  await expect(invoke({ sender: contents, senderFrame: contents.mainFrame }, "wake", [])).rejects.toThrow();
 });

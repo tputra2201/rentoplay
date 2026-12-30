@@ -2,23 +2,31 @@ import { tvIps } from "./tv-notify";
 
 const KEY = "rentoplay.tvControl";
 const GLOBAL_KEY = "rentoplay.tvControlGlobal";
-export type TvControlSettings = { mac: string; token: string; pin: string; unlockPattern: string; welcomeTitle: string; welcomeMessage: string; splashOnWake: boolean };
-export const DEFAULT_TV_CONTROL: TvControlSettings = { mac: "", token: "", pin: "", unlockPattern: "", welcomeTitle: "Selamat Datang", welcomeMessage: "", splashOnWake: false };
+export type TvControlSettings = { protocol: "android" | "lg"; returnInput: string; mac: string; token: string; pin: string; unlockPattern: string; welcomeTitle: string; welcomeMessage: string; splashOnWake: boolean };
+export const DEFAULT_TV_CONTROL: TvControlSettings = { protocol: "android", returnInput: "HDMI_1", mac: "", token: "", pin: "", unlockPattern: "", welcomeTitle: "Selamat Datang", welcomeMessage: "", splashOnWake: false };
 /** Pengaturan yang berlaku sama untuk semua TV di store: pola remote, sambutan, splash. */
 export type TvGlobalSettings = { unlockPattern: string; welcomeTitle: string; welcomeMessage: string; splashOnWake: boolean; splashVideoUrl: string; splashVideoMuted: boolean };
 export const DEFAULT_TV_GLOBAL: TvGlobalSettings = { unlockPattern: "UUDC", welcomeTitle: "Selamat Datang", welcomeMessage: "", splashOnWake: true, splashVideoUrl: "", splashVideoMuted: true };
 export type TvControlResult = { ok: boolean; error?: string; volume?: number; inputs?: { id: string; label: string }[] };
 declare global {
+  interface Window { RenToPlayDesktop?: { version: string } }
   interface Window { RenToPlayControl?: { request: (id: string, ip: string, json: string) => void; wake: (id: string, mac: string, ip: string) => void } }
 }
+export function tvStoreScope(): string {
+  if (typeof window === "undefined") return "";
+  try { return JSON.parse(localStorage.getItem("billing-store-info-v1") || "{}").id || ""; } catch { return ""; }
+}
+function scopedControlKey() { return `${KEY}.store.${tvStoreScope()}`; }
 export function tvControlSettings(id: string): TvControlSettings {
   if (typeof window === "undefined") return { ...DEFAULT_TV_CONTROL };
-  try { return { ...DEFAULT_TV_CONTROL, ...JSON.parse(localStorage.getItem(KEY) || "{}")[id] }; }
+  try { return { ...DEFAULT_TV_CONTROL, ...JSON.parse(localStorage.getItem(KEY) || "{}")[id], ...JSON.parse(localStorage.getItem(scopedControlKey()) || "{}")[id] }; }
   catch { return { ...DEFAULT_TV_CONTROL }; }
 }
 export function saveTvControlSettings(id: string, value: TvControlSettings) {
-  const all = JSON.parse(localStorage.getItem(KEY) || "{}");
-  localStorage.setItem(KEY, JSON.stringify({ ...all, [id]: value }));
+  const key = scopedControlKey();
+  const all = JSON.parse(localStorage.getItem(key) || "{}");
+  localStorage.setItem(key, JSON.stringify({ ...all, [id]: value }));
+  window.dispatchEvent(new Event("rentoplay:tv-settings-updated"));
 }
 export function tvGlobalSettings(): TvGlobalSettings {
   if (typeof window === "undefined") return { ...DEFAULT_TV_GLOBAL };
@@ -49,7 +57,7 @@ function sendControlRequest(bridge: NonNullable<Window["RenToPlayControl"]>, ip:
       if (detail.result?.ok) resolve(detail.result);
       else reject(new Error(detail.result?.error || "TV tidak merespons."));
     };
-    const timeout = setTimeout(() => { window.removeEventListener("rentoplay:tv-control-result", finish); reject(new Error("TV tidak merespons. Periksa IP dan koneksi Wi-Fi.")); }, 15000);
+    const timeout = setTimeout(() => { window.removeEventListener("rentoplay:tv-control-result", finish); reject(new Error("TV tidak merespons. Periksa IP dan koneksi Wi-Fi.")); }, document.includes('"action":"pair"') ? 65000 : 15000);
     window.addEventListener("rentoplay:tv-control-result", finish);
     try { bridge.request(requestId, ip, document); }
     catch (e) { clearTimeout(timeout); window.removeEventListener("rentoplay:tv-control-result", finish); reject(e); }
@@ -57,10 +65,14 @@ function sendControlRequest(bridge: NonNullable<Window["RenToPlayControl"]>, ip:
 }
 export async function controlTv(id: string, action: string, data: Record<string, unknown> = {}): Promise<TvControlResult> {
   const bridge = typeof window === "undefined" ? undefined : window.RenToPlayControl;
-  if (!bridge) throw new Error("Pasang APK kasir terbaru untuk kontrol TV.");
+  if (!bridge) throw new Error("Gunakan aplikasi kasir Android atau Windows terbaru untuk kontrol TV.");
   const ip = tvIps()[id]?.trim();
   if (!ip) throw new Error("Isi IP TV di Setup Station.");
   const settings = tvControlSettings(id);
+  if (settings.protocol === "lg") {
+    if (!window.RenToPlayDesktop) throw new Error("Kontrol LG tersedia di RenToPlay Windows terbaru.");
+    return sendControlRequest(bridge, ip, JSON.stringify({ ...data, action, protocol: "lg", scope: tvStoreScope(), stationId: id, mac: settings.mac, returnInput: settings.returnInput }));
+  }
   if (action !== "wake" && !settings.token.trim()) throw new Error("Isi kode kontrol dari aplikasi TV di Setup Station.");
   if (action === "wake") {
     // Perintah bangun utama dikirim ke Companion lewat HTTP karena paket WoL

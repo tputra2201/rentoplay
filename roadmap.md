@@ -1,5 +1,8 @@
 # Roadmap
 
+- [x] Windows 1.1.0 mencakup pairing LG terenkripsi per toko, WoL/standby, volume/HDMI, alarm native 10/5/2 menit, layar habis LAN token/IP-terbatas dan kembali HDMI. 125 tes lulus/6 integrasi lama skip; UI desktop/mobile, jembatan preload, protokol lgtv2 nyata dengan TV TLS simulasi dan layar habis teruji. Review bersih. ZIP x64 151,2 MiB dan petunjuk cabang siap; belum diuji TV/Windows/printer fisik, perlu Publish web.
+- [ ] Uji pairing, Wake-on-LAN dan pembukaan browser pada LG 43NU835BPSA fisik; menunggu cabang/perangkat pengguna.
+
 - [x] Siapkan RenToPlay Windows 1.0.0 portable x64: jendela kasir rentoplay.id, profil perangkat terpisah, paket ZIP dan petunjuk; 5 tes pembukaan/keamanan lulus, EXE Windows x64 terverifikasi. Kontrol LG belum termasuk.
 - [ ] Uji RenToPlay Windows pada PC cabang (masuk, kode perangkat, transaksi, cetak dan unduh); kontrol LG menunggu cabang siap. Memerlukan PC/printer/TV pengguna; pengujian pembukaan Electron saat ini memakai simulasi, bukan Windows fisik.
 

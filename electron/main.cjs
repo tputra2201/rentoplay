@@ -1,9 +1,13 @@
-const { app, BrowserWindow, Menu, dialog, shell, session } = require("electron");
+const { app, BrowserWindow, Menu, dialog, shell, session, ipcMain, safeStorage, powerSaveBlocker } = require("electron");
+const path = require("node:path");
+const { createTvService } = require("./tv-service.cjs");
 const { APP_URL, isAppURL, isExternalURL } = require("./security.cjs");
 
 // Keep this name/partition stable: it owns the cashier's session and offline queues.
 app.setName("RenToPlay");
 let mainWindow;
+let tvService;
+let powerBlocker;
 
 function openExternal(url) {
   if (isExternalURL(url)) shell.openExternal(url).catch(() => {});
@@ -24,6 +28,7 @@ function createWindow() {
       sandbox: true,
       webSecurity: true,
       backgroundThrottling: false,
+      preload: path.join(__dirname, "preload.cjs"),
     },
   });
 
@@ -82,7 +87,7 @@ function createWindow() {
     { label: "Bantuan", submenu: [
       { label: "Tentang RenToPlay Windows", click: () => dialog.showMessageBox(mainWindow, {
         type: "info", title: "RenToPlay Windows", message: `RenToPlay Windows ${app.getVersion()}`,
-        detail: "Kasir menggunakan rentoplay.id. Kontrol TV LG belum tersedia pada versi ini. Internet diperlukan untuk membuka aplikasi dan sinkronisasi. Gunakan Backup di aplikasi untuk mengekspor data toko.",
+        detail: "Kontrol LG: pilih LG webOS pada detail Station, lakukan pairing, lalu uji nyala/standby, pengingat dan layar habis. PC dan TV harus satu jaringan; PC dan aplikasi harus tetap hidup. Dukungan LG perlu diuji di cabang. Internet diperlukan untuk membuka kasir dan sinkronisasi.",
       }) },
     ] },
   ]));
@@ -100,9 +105,17 @@ if (!app.requestSingleInstanceLock()) {
   });
   app.on("window-all-closed", () => app.quit());
   app.whenReady().then(() => {
+    tvService = createTvService({ directory: path.join(app.getPath("userData"), "tv-control"), safeStorage, error: message => mainWindow && !mainWindow.isDestroyed() && mainWindow.webContents.send("rentoplay:tv-error", message) });
+    ipcMain.handle("rentoplay:tv", async (event, method, args) => {
+      if (!mainWindow || event.sender !== mainWindow.webContents || event.senderFrame !== mainWindow.webContents.mainFrame || !isAppURL(event.senderFrame.url)) throw new Error("Kontrol TV hanya dari jendela kasir utama.");
+      try { return await tvService.invoke(method, args); }
+      catch (error) { if (method === "request" || method === "wake") return { ok: false, error: error.message }; throw new Error(error.message); }
+    });
+    powerBlocker = powerSaveBlocker.start("prevent-app-suspension");
     const cashierSession = session.fromPartition("persist:rentoplay-cashier");
     cashierSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
     cashierSession.setPermissionCheckHandler(() => false);
     createWindow();
   });
+  app.on("before-quit", () => { tvService?.close(); if (powerBlocker !== undefined) powerSaveBlocker.stop(powerBlocker); });
 }

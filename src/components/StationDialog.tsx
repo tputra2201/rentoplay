@@ -685,7 +685,7 @@ function StationDialogBody({
                     const result = releaseStationScreen(station.id);
                     if (result === "sent") toast.success(`Layar TV ${station.name} dilepas`);
                     else if (result === "no-ip") toast.error(`IP Layar TV belum diisi. Isi IP di detail ${unit} terlebih dahulu.`);
-                    else toast.error("Perintah TV hanya berjalan di aplikasi Android kasir.");
+                    else toast.error("Perintah TV hanya berjalan di aplikasi kasir Android atau Windows.");
                   }}
                 >
                   Lepas Layar TV (Release)
