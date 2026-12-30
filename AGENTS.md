@@ -42,3 +42,5 @@
 - Receipts (history) and Log Book rows are deleted centrally only by explicit actions (explicitDelete scope); a session's receipt id is never regenerated on-device, and store_apply_intents accepts a session-owned receipt when its station is sent with a live-matching base. Why: local list trimming must not lock Akhiri Sesi.
 
 - Persist only the bounded operational snapshot and its own pull cursor; load archival receipts/logs on report demand without creating intents. Why: avoid quota stalls and never skip updates after restart.
+
+- Windows desktop packaging lives in electron/ and loads the published primary HTTPS site with an isolated persistent session and sandbox; never bundle server secrets or expose Node to site code. Why: preserve Cloud functions and cashier data without copying credentials.

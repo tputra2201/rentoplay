@@ -1,0 +1,8 @@
+{
+  "name": "rentoplay-windows",
+  "productName": "RenToPlay",
+  "version": "1.0.0",
+  "description": "Aplikasi kasir RenToPlay untuk Windows",
+  "main": "main.cjs",
+  "private": true
+}

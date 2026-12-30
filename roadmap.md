@@ -1,5 +1,8 @@
 # Roadmap
 
+- [x] Siapkan RenToPlay Windows 1.0.0 portable x64: jendela kasir rentoplay.id, profil perangkat terpisah, paket ZIP dan petunjuk; 5 tes pembukaan/keamanan lulus, EXE Windows x64 terverifikasi. Kontrol LG belum termasuk.
+- [ ] Uji RenToPlay Windows pada PC cabang (masuk, kode perangkat, transaksi, cetak dan unduh); kontrol LG menunggu cabang siap. Memerlukan PC/printer/TV pengguna; pengujian pembukaan Electron saat ini memakai simulasi, bukan Windows fisik.
+
 - [x] Ringankan kasir: baseline 300 nota/200 log dengan seluruh nota shift/sesi/meja aktif; cache + cursor atomik dipakai ulang, audit operasional tiap 1 jam; arsip hanya saat Reports/Backup, backup/reset/restore wajib arsip lengkap; tanpa log masuk/keluar dan peringatan pemadatan rutin. Browser akun aktif dengan arsip simulasi: pindah Kasir tanpa baseline, Backup 1.500 nota lengkap, reload memakai perubahan; tidak menulis transaksi toko. Pengujian regresi cache/offline/keuangan lulus; perlu Publish dan uji kecepatan tablet toko pengguna.
 
 - [x] DP Reservasi dengan Playing Card: scan/input kartu dan saran kartu pelanggan, validasi kartu aktif/saldo/shift, pemotongan saldo + riwayat kartu + PAY-IN + reservasi atomik, nomor kartu pada rincian. 102 tes lulus, 6 integrasi lama dilewati, build OK; alur browser Rp100.000−Rp5.000=Rp95.000 dan check-in tanpa potongan kedua terverifikasi tersinkron di RentoPlay Demo. Semua data uji dibersihkan, Station 02 dan modul demo dikembalikan. Perlu Publish untuk rentoplay.id.
