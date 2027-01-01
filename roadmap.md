@@ -1,5 +1,7 @@
 # Roadmap
 
+- [x] Laporan dimuat per periode dengan default Company Report/hari usaha hari ini; cache periode tidak mengunduh ulang saat pindah tab, Backup tetap lengkap. 131 tes lulus/6 integrasi lama skip; browser harian/bulanan/cache/QRIS/mobile/Backup dan 8 fixture waktu penerimaan melalui RPC autentikasi lulus; review bersih, build OK. Kecepatan tablet toko fisik belum diuji; perlu Publish.
+
 - [x] Windows 1.1.0 mencakup pairing LG terenkripsi per toko, WoL/standby, volume/HDMI, alarm native 10/5/2 menit, layar habis LAN token/IP-terbatas dan kembali HDMI. 125 tes lulus/6 integrasi lama skip; UI desktop/mobile, jembatan preload, protokol lgtv2 nyata dengan TV TLS simulasi dan layar habis teruji. Review bersih. ZIP x64 151,2 MiB dan petunjuk cabang siap; belum diuji TV/Windows/printer fisik, perlu Publish web.
 - [ ] Uji pairing, Wake-on-LAN dan pembukaan browser pada LG 43NU835BPSA fisik; menunggu cabang/perangkat pengguna.
 

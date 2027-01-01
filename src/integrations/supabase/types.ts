@@ -427,9 +427,37 @@ export type Database = {
         }[]
       }
       developer_switch_store: { Args: { _store_id: string }; Returns: string }
+      report_payload_in_period: {
+        Args: {
+          p_end: number
+          p_kind: string
+          p_payload: Json
+          p_start: number
+        }
+        Returns: boolean
+      }
       store_apply_intents: {
         Args: { _records: Json; _store_id: string }
         Returns: Json
+      }
+      store_report_archive_period: {
+        Args: { p_end: number; p_start: number; p_store_id: string }
+        Returns: {
+          created_at: string
+          deleted: boolean
+          entity_id: string
+          kind: string
+          payload: NonNullable<Json>
+          retired_session_before: number
+          store_id: string
+          updated_at: string
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "store_data"
+          isOneToOne: false
+          isSetofReturn: true
+        }
       }
       store_set_device_access:
         | {

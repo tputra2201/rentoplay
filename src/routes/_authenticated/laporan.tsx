@@ -55,7 +55,6 @@ import { ExportExcelButton } from "@/components/reports/ExportExcelButton";
 import {
   businessDate,
   defaultRange,
-  todayValue,
   inRange,
   rangeLabel,
   type OperatingHours,
@@ -114,35 +113,13 @@ function dateTimeOf(ts: number) {
 
 function LaporanPage() {
   const { role } = useAuth();
-  const { rolePermissions, operatingHours, activeBusinessDay, businessProfile, sync } = useBilling();
+  const { rolePermissions, operatingHours, businessProfile, sync } = useBilling();
   const [archiveStatus, setArchiveStatus] = useState<'loading' | 'ready' | 'offline' | 'error'>('loading');
   const [archiveAttempt, setArchiveAttempt] = useState(0);
-  useEffect(() => {
-    let active = true;
-    setArchiveStatus('loading');
-    void sync.loadReports().then(ready => {
-      if (active) setArchiveStatus(ready ? 'ready' : 'offline');
-    }).catch(() => {
-      if (active) setArchiveStatus('error');
-    });
-    return () => { active = false; sync.releaseReports(); };
-  }, [sync.loadReports, sync.releaseReports, archiveAttempt]);
-  const [pickedRange, setRangeState] = useState<ReportRange>(() => defaultRange("day"));
-  const [touched, setTouched] = useState(false);
+  const [pickedRange, setRangeState] = useState<ReportRange>(() => defaultRange("day", operatingHours));
   const setRange = (r: ReportRange) => {
-    setTouched(true);
     setRangeState(r);
   };
-  // Tanggal awal laporan mengikuti hari usaha yang sedang berjalan (tanggal
-  // kalender saat hari usaha dibuka) dan jam operasional toko sebenarnya.
-  useEffect(() => {
-    if (touched) return;
-    const base = defaultRange("day", operatingHours);
-    if (activeBusinessDay) {
-      const v = todayValue("day", new Date(activeBusinessDay.openedAt));
-      setRangeState({ ...base, from: v, to: v });
-    } else setRangeState(base);
-  }, [touched, operatingHours, activeBusinessDay?.openedAt]);
 
   // Tanggal yang dipilih dibaca sebagai hari usaha: mulai jam buka store
   // sampai jam tutup keesokan harinya. Bila hari usaha itu sudah ditutup
@@ -155,7 +132,19 @@ function LaporanPage() {
       hours: operatingHours,
     };
     return base;
-  }, [pickedRange, operatingHours]);
+  }, [pickedRange.mode, pickedRange.from, pickedRange.to, operatingHours.openHour, operatingHours.closeHour]);
+
+  useEffect(() => {
+    let active = true;
+    setArchiveStatus('loading');
+    void sync.loadReports(range).then(ready => {
+      if (active) setArchiveStatus(ready ? 'ready' : 'offline');
+    }).catch(() => {
+      if (active) setArchiveStatus('error');
+    });
+    return () => { active = false; };
+  }, [sync.loadReports, range, archiveAttempt]);
+  useEffect(() => () => sync.releaseReports(), [sync.releaseReports]);
 
   const { store } = useStoreInfo(true);
   const storeName = store?.store_name?.trim() || "RenToPlay";
@@ -163,8 +152,8 @@ function LaporanPage() {
   const allow = (key: string) => can(role, key, rolePermissions);
 
   const tabs = [
-    { value: "nota", label: "Nota Transaksi", key: "laporan.receipt" },
     { value: "company", label: "Company Report", key: "laporan.company" },
+    { value: "nota", label: "Nota Transaksi", key: "laporan.receipt" },
     { value: "kartu", label: "Laporan Playing Card", key: "laporan.card" },
     { value: "shift", label: "Cash Close Out", key: "laporan.shift" },
     { value: "expense", label: "Expense Reports", key: "laporan.expense" },
@@ -188,15 +177,15 @@ function LaporanPage() {
         <h1 className="text-3xl font-bold sm:text-4xl">Riwayat &amp; Laporan</h1>
       </header>
 
-      {archiveStatus === 'loading' ? (
-        <p role="status" className="surface-panel p-6">Memuat arsip laporan… Halaman kasir lain tetap dapat digunakan.</p>
-      ) : archiveStatus === 'error' ? (
+      {archiveStatus === 'loading' && (
+        <p role="status" className="text-sm text-muted-foreground">Memuat laporan periode yang dipilih…</p>
+      )}
+      {archiveStatus === 'error' && (
         <div role="alert" className="surface-panel p-6">
           <p>Arsip laporan belum berhasil dimuat. Angka lengkap belum tersedia.</p>
           <Button onClick={() => setArchiveAttempt(n => n + 1)}>Coba muat laporan lagi</Button>
         </div>
-      ) : (
-      <>
+      )}
       {archiveStatus === 'offline' && <p role="alert" className="surface-panel p-4">Sedang offline. Hanya data tersimpan di perangkat yang ditampilkan; laporan lama dan total lengkap memerlukan internet.</p>}
       <Tabs key={first} defaultValue={first} className="space-y-4">
         <TabsList className="grid h-auto w-full grid-cols-2 gap-1 p-1 sm:grid-cols-3 lg:grid-cols-5">
@@ -220,10 +209,10 @@ function LaporanPage() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <ReportRangePicker range={range} onChange={setRange} />
           <div className="flex flex-wrap gap-2">
-            {allow("laporan.cetak") && (
+            {archiveStatus === 'ready' && allow("laporan.cetak") && (
               <PrintReportButton targetRef={reportRef} title="Laporan" label="Cetak laporan" />
             )}
-            {allow("laporan.excel") && (
+            {archiveStatus === 'ready' && allow("laporan.excel") && (
               <ExportExcelButton
                 targetRef={reportRef}
                 title={`Laporan ${storeName}`}
@@ -233,7 +222,7 @@ function LaporanPage() {
           </div>
         </div>
 
-        <div ref={reportRef}>
+        <div ref={reportRef} hidden={archiveStatus === 'loading' || archiveStatus === 'error'} aria-busy={archiveStatus === 'loading'}>
 
         <TabsContent value="nota" className="mt-6">
           <ReceiptReport range={range} />
@@ -289,8 +278,6 @@ function LaporanPage() {
         </TabsContent>
       </div>
       </Tabs>
-      </>
-      )}
     </div>
   );
 }

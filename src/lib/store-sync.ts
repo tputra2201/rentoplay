@@ -5,6 +5,8 @@ import { reconcileIntents, canonical, preserveConflicts, type Intent, type Inten
 import { toast } from "sonner";
 import { operationalSnapshot, operationalReceiptFloor, RECENT_RECEIPTS, RECENT_LOGS } from "./operational-cache";
 import { intentPersistence } from './intent-persistence';
+import type { ReportRange } from './report-range';
+import { readReportPages, reportArchiveWindow, retainReportArchive } from './report-archive';
 import { compactSyncCache, writeWithQuotaRecovery, isStorageQuotaError } from './storage-quota';
 import {
   applyRecords,
@@ -220,7 +222,7 @@ export type SyncStatus = {
   resyncNow: () => void;
   /** Data store sudah dicocokkan dengan pusat (atau perangkat sedang offline). */
   ready: boolean;
-  loadReports: () => Promise<boolean>;
+  loadReports: (range?: ReportRange) => Promise<boolean>;
   releaseReports: () => void;
   requireReports: () => void;
 };
@@ -264,6 +266,9 @@ export function useStoreSync(options: {
   const busyRef = useRef(false);
   const loadedRef = useRef(false);
   const stateRef = useRef(state);
+  // Report lifetimes must not restart when cashier log callbacks change.
+  const reportApplyRef = useRef(applyRemote);
+  reportApplyRef.current = applyRemote;
   const prevKeysRef = useRef<Set<string> | null>(null);
   // Sudahkah data lokal dicocokkan dengan salinan pusat sejak aplikasi dibuka?
   const blockedUntilRef = useRef(0);
@@ -281,6 +286,7 @@ export function useStoreSync(options: {
   const reportsRef = useRef(false);
   const reportRequestRef = useRef(0);
   const reportLoadedStoreRef = useRef<string | null>(null);
+  const reportPeriodsRef = useRef(new Set<string>());
 
 
 
@@ -568,19 +574,37 @@ export function useStoreSync(options: {
     });
   }, [applyRemote]);
 
-  const loadReports = useCallback(async () => {
+  const loadReports = useCallback(async (range?: ReportRange) => {
     if (!storeId || readyStoreId !== storeId) return false;
     reportsRef.current = true;
-    if (reportLoadedStoreRef.current === storeId) return true;
-    if (!navigator.onLine) return false;
     const request = ++reportRequestRef.current;
+    const window = range ? reportArchiveWindow(range) : null;
+    const key = window ? `${storeId}:${window.key}` : null;
+    if (reportLoadedStoreRef.current === storeId) return true;
+    if (key && reportPeriodsRef.current.has(key)) return true;
+    if (!navigator.onLine) return false;
+    const currentRequest = () => request === reportRequestRef.current && stateRef.current.storeId === storeId && reportsRef.current;
     const initial = new Map<string, string>([...stateRef.current.history.map(h => [`history:${h.id}`, canonical(h)] as const), ...stateRef.current.logEntries.map(h => [`log_entry:${h.id}`, canonical(h)] as const)]);
-    const result = await fetchAllStoreData(storeId, null, true, true);
-    if (result.error) throw new Error(result.error.message);
-    if (request !== reportRequestRef.current || stateRef.current.storeId !== storeId || !reportsRef.current) return false;
+    let data: RemoteRow[];
+    if (window) {
+      const rows = await readReportPages<RemoteRow>(async (from, to) => {
+        const result = await supabase
+        .rpc('store_report_archive_period', { p_store_id: storeId, p_start: window.start, p_end: window.end })
+        .select('kind, entity_id, payload, deleted, updated_at')
+        .order('kind').order('entity_id').range(from, to);
+        return { data: result.data as RemoteRow[] | null, error: result.error };
+      }, currentRequest);
+      if (!rows) return false;
+      data = rows;
+    } else {
+      const result = await fetchAllStoreData(storeId, null, true, true);
+      if (result.error) throw new Error(result.error.message);
+      data = result.data;
+    }
+    if (!currentRequest()) return false;
     // Merge, never clear: actions performed during this read remain authoritative.
     const current = new Map<string, string>([...stateRef.current.history.map(h => [`history:${h.id}`, canonical(h)] as const), ...stateRef.current.logEntries.map(h => [`log_entry:${h.id}`, canonical(h)] as const)]);
-    const archive = result.data.filter(r => {
+    const archive = data.filter(r => {
       if (r.kind !== 'history' && r.kind !== 'log_entry') return false;
       const key = recordKey(r.kind, r.entity_id);
       if (deletedDuringReadRef.current.has(key)) return false;
@@ -590,17 +614,25 @@ export function useStoreSync(options: {
       return now === undefined || before === undefined || now === before;
     });
     noteShadow(archive);
-    applyRemote(prev => applyRecords(applyRecords(prev, archive), pendingRows(storeId)));
-    reportLoadedStoreRef.current = storeId;
+    reportApplyRef.current(prev => applyRecords(applyRecords(prev, archive), pendingRows(storeId)));
+    if (key) reportPeriodsRef.current.add(key);
+    else reportLoadedStoreRef.current = storeId;
     return true;
-  }, [storeId, readyStoreId, applyRemote, noteShadow]);
+  }, [storeId, readyStoreId, noteShadow]);
 
   const releaseReports = useCallback(() => {
     reportsRef.current = false;
     reportRequestRef.current++;
     reportLoadedStoreRef.current = null;
-    applyRemote(prev => operationalSnapshot(prev));
-  }, [applyRemote]);
+    reportPeriodsRef.current.clear();
+    reportApplyRef.current(prev => operationalSnapshot(prev));
+  }, []);
+
+  const resetForAudit = useCallback((prev: BillingSnapshot) => {
+    const cleared = clearSyncedLists(prev);
+    return reportsRef.current && reportLoadedStoreRef.current !== prev.storeId
+      ? retainReportArchive(cleared, prev) : cleared;
+  }, []);
 
   const sync = useCallback(async () => {
     if (!storeId || readyStoreId !== storeId || busyRef.current || !navigator.onLine) return;
@@ -664,7 +696,7 @@ export function useStoreSync(options: {
       const since = auditNow ? null : (stateRef.current.cacheCursor ?? EPOCH);
       // Audit penuh hanya mengambil baris aktif lalu MENGGANTI daftar lokal,
       // sehingga baris terhapus yang menumpuk tidak perlu diunduh ulang.
-      const { data, error: pullError } = await fetchAllStoreData(storeId, since, auditNow, reportsRef.current, pendingRows(storeId));
+      const { data, error: pullError } = await fetchAllStoreData(storeId, since, auditNow, reportLoadedStoreRef.current === storeId, pendingRows(storeId));
       if (!stillCurrent()) return;
       if (pullError) throw new Error(pullError.message);
       if (auditNow) lastAuditRef.current = Date.now();
@@ -687,13 +719,13 @@ export function useStoreSync(options: {
           toast.warning('Perubahan antarperangkat bertabrakan. Data pusat dipertahankan; periksa lalu ulangi tindakan Anda.', { duration: 15000 });
         }
         if (auditNow) {
-          applySync(prev => applyRecords(applyRecords(clearSyncedLists(prev), records), pendingRows(storeId)), pulledCursor);
+          applySync(prev => applyRecords(applyRecords(resetForAudit(prev), records), pendingRows(storeId)), pulledCursor);
           shadowRef.current = {};
         } else if (conflicts) {
-          const full = await fetchAllStoreData(storeId, null, true, reportsRef.current, pendingRows(storeId));
+          const full = await fetchAllStoreData(storeId, null, true, reportLoadedStoreRef.current === storeId, pendingRows(storeId));
           if (!stillCurrent()) return;
           if (full.error) throw new Error(full.error.message);
-          applySync(prev => applyRecords(applyRecords(clearSyncedLists(prev), full.data), pendingRows(storeId)), stateRef.current.cacheCursor);
+          applySync(prev => applyRecords(applyRecords(resetForAudit(prev), full.data), pendingRows(storeId)), stateRef.current.cacheCursor);
         } else {
           applySync(prev => applyRecords(applyRecords(prev, records), pendingRows(storeId)), pulledCursor);
         }
@@ -737,11 +769,11 @@ export function useStoreSync(options: {
             if (current?.transaction === sentRecord.transaction) delete outbox[key];
           }
           intentPersistence().persist(queue);
-          const full = await fetchAllStoreData(storeId, null, true, reportsRef.current, pendingRows(storeId));
+          const full = await fetchAllStoreData(storeId, null, true, reportLoadedStoreRef.current === storeId, pendingRows(storeId));
           if (!stillCurrent()) return;
           if (full.error) throw new Error(full.error.message);
           reconcileQueues(storeId, full.data);
-          applySync(prev => applyRecords(applyRecords(clearSyncedLists(prev), full.data), pendingRows(storeId)), stateRef.current.cacheCursor);
+          applySync(prev => applyRecords(applyRecords(resetForAudit(prev), full.data), pendingRows(storeId)), stateRef.current.cacheCursor);
           toast.warning('Pusat menolak kiriman yang sudah tertinggal. Data terbaru dimuat; periksa dan ulangi tindakan yang diperlukan.', { duration: 15000 });
         } else {
           for (const [key, sentRecord] of sentByKey) {
@@ -787,7 +819,7 @@ export function useStoreSync(options: {
       setSyncing(false);
     }
 
-  }, [storeId, readyStoreId, applySync, noteShadow, queueLocalChanges, bindStore]);
+  }, [storeId, readyStoreId, applySync, noteShadow, queueLocalChanges, bindStore, resetForAudit]);
 
 
   // Segera kirim begitu ada perubahan yang menunggu.
