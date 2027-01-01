@@ -9,7 +9,8 @@ type PackageOption = {
 /** Only an active, unchanged package selection supplies a price snapshot. */
 export function rentalPackageSnapshot(packages: PackageOption[], packageId: string | undefined, durationMin: number) {
   const item = packages.find((row) => row.id === packageId && row.active && row.durationMin === durationMin);
-  if (!item || !Number.isFinite(item.price) || item.price < 0 || item.durationMin <= 0) return {};
+  // Existing/default packages use zero to mean no special price.
+  if (!item || !Number.isFinite(item.price) || item.price <= 0 || item.durationMin <= 0) return {};
   return { packageId: item.id, packageName: item.name, packagePrice: item.price, packageDurationMin: item.durationMin };
 }
 
@@ -20,7 +21,7 @@ export function packageRentalTotal(session: {
   packagePrice?: number;
   packageDurationMin?: number;
 }, billedMinutes: number) {
-  if (session.mode === "prepaid" && typeof session.packagePrice === "number" && Number.isFinite(session.packagePrice) && session.packagePrice >= 0 &&
+  if (session.mode === "prepaid" && typeof session.packagePrice === "number" && Number.isFinite(session.packagePrice) && session.packagePrice > 0 &&
       typeof session.packageDurationMin === "number" && Number.isFinite(session.packageDurationMin) && session.packageDurationMin > 0) {
     return session.packagePrice + session.rate * Math.max(0, billedMinutes - session.packageDurationMin) / 60;
   }

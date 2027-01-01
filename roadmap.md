@@ -1,6 +1,6 @@
 # Roadmap
 
-- [x] Harga paket rental memakai snapshot harga khusus durasi awal, tambahan waktu tarif konsol, durasi manual melepas paket. 137 tes lulus/6 integrasi lama skip; browser data simulasi aman: pratinjau Rp40.000, durasi manual Rp60.000, sesi Rp40.000, tambah 1 jam Rp55.000, mobile dan reload tetap Rp55.000. Build OK; perlu Publish. Pemeriksaan independen sedang berjalan.
+- [x] Harga paket positif memakai snapshot durasi awal, tambahan waktu tarif konsol, durasi manual melepas paket. Temuan pemeriksaan ditutup: paket bawaan/harga kosong atau nol tetap tarif konsol. 137 tes lulus/6 integrasi lama skip; browser simulasi: paket Rp40.000 +1 jam Rp55.000, durasi manual, mobile/reload, paket bawaan 3 jam Rp45.000 (bukan gratis). Build OK; perlu Publish.
 
 - [x] Laporan dimuat per periode dengan default Company Report/hari usaha hari ini; cache periode tidak mengunduh ulang saat pindah tab, Backup tetap lengkap. 131 tes lulus/6 integrasi lama skip; browser harian/bulanan/cache/QRIS/mobile/Backup dan 8 fixture waktu penerimaan melalui RPC autentikasi lulus; review bersih, build OK. Kecepatan tablet toko fisik belum diuji; perlu Publish.
 

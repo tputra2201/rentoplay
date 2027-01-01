@@ -281,6 +281,7 @@ function StationDialogBody({
   const session = station.session;
   const rate = rates[station.console] ?? 0;
   const chosenPackage = rentalPackageSnapshot(packages, packageId, duration);
+  const selectedPackage = packages.find((item) => item.id === packageId && item.active && item.durationMin === duration);
   const upcomingBooking = session || businessProfile?.modules?.booking === false
     ? undefined
     : bookings
@@ -739,7 +740,7 @@ function StationDialogBody({
               {packages.some((item) => item.active) && (
               <Select value={packageId} onValueChange={(value) => { setPackageId(value); const item = packages.find((entry) => entry.id === value); if (item) { setDuration(item.durationMin); setCustomDuration(String(item.durationMin / 60)); } }}>
                 <SelectTrigger aria-label="Paket rental"><SelectValue placeholder="Pilih paket rental" /></SelectTrigger>
-                <SelectContent>{packages.filter((item) => item.active).map((item) => <SelectItem key={item.id} value={item.id}>{item.name} — {item.durationMin} menit — {formatRupiah(item.price)}</SelectItem>)}</SelectContent>
+                <SelectContent>{packages.filter((item) => item.active).map((item) => <SelectItem key={item.id} value={item.id}>{item.name} — {item.durationMin} menit — {item.price > 0 ? formatRupiah(item.price) : "Tarif konsol"}</SelectItem>)}</SelectContent>
               </Select>
               )}
               <div className="flex items-center gap-2">
@@ -803,7 +804,7 @@ function StationDialogBody({
                 disabled={!allow("sesi.mulai")}
                 onClick={() => {
                   if (!requireShift()) return;
-                  startSession(station.id, "prepaid", duration, { customerName, customerPhone, member, ...(matchedCustomer ? { customerId: matchedCustomer.id } : {}), packageName: chosenPackage.packageName || `${duration} Menit`, ...(chosenPackage.packageId ? { packageId: chosenPackage.packageId } : {}), notes, bonusMin });
+                  startSession(station.id, "prepaid", duration, { customerName, customerPhone, member, ...(matchedCustomer ? { customerId: matchedCustomer.id } : {}), packageName: selectedPackage?.name || `${duration} Menit`, ...(chosenPackage.packageId ? { packageId: chosenPackage.packageId } : {}), notes, bonusMin });
                   toast.success(`${station.name} mulai ${Math.max(0, duration + bonusMin)} menit`, bonusMin !== 0 ? { description: `${duration} menit + ekstra ${bonusMin} menit (tarif tetap)` } : undefined);
                 }}
               >

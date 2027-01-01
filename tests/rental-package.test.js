@@ -41,9 +41,13 @@ test("durasi manual, paket hilang dan sesi lama memakai tarif per jam", () => {
   expect(rentalTotal({ ...session, packagePrice: undefined }, 1000)).toBe(45000);
 });
 
-test("harga paket nol tetap sah, open time tetap tarif konsol", () => {
-  const free = rentalPackageSnapshot([{ ...packages[0], price: 0 }], "ps5-3h", 180);
-  expect(rentalTotal({ ...session, ...free }, 1000)).toBe(0);
-  expect(rentalTotal({ ...session, ...free, durationMin: 240 }, 1000)).toBe(15000);
+test("paket bawaan tanpa harga khusus tetap tarif konsol, bukan gratis", () => {
+  const fallback = rentalPackageSnapshot([{ ...packages[0], price: 0 }], "ps5-3h", 180);
+  expect(fallback).toEqual({});
+  const noPrice = { ...session, packagePrice: undefined, ...fallback };
+  expect(rentalTotal(noPrice, 1000)).toBe(45000);
+  expect(rentalTotal({ ...noPrice, durationMin: 240 }, 1000)).toBe(60000);
+  expect(sessionBill(noPrice, 1000, "PS5", cfg, { member: false, card: false }).total).toBe(45000);
+  expect(rentalTotal({ ...session, packagePrice: 0 }, 1000)).toBe(45000);
   expect(rentalTotal({ ...session, mode: "open" }, 3600001)).toBe(15000);
 });
