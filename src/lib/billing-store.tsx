@@ -42,6 +42,7 @@ import { writeWithQuotaRecovery } from "./storage-quota";
 import { operationalSnapshot, shouldRecordLog } from "./operational-cache";
 import { DEFAULT_BUSINESS_PROFILE, normalizeBusinessProfile, businessUnitLabel, type BusinessProfile } from "./business-profile";
 import { bookingCardDepositProblem, buildBookingCardDeposit } from "./booking-card-deposit";
+import { packageRentalTotal, rentalPackageSnapshot } from "./rental-package";
 export { DEFAULT_BUSINESS_PROFILE, type BusinessProfile } from "./business-profile";
 
 /**
@@ -187,6 +188,9 @@ export type Session = {
   customerPhone: string;
   member: boolean;
   packageName: string;
+  packageId?: string;
+  packagePrice?: number;
+  packageDurationMin?: number;
   notes: string;
   bonusMin: number; // waktu ekstra/pengurangan tanpa mengubah tarif
   customerId?: string;
@@ -1664,7 +1668,7 @@ export function rentalMinutes(session: Session, now: number) {
 }
 
 export function rentalTotal(session: Session, now: number) {
-  return (session.rate * rentalMinutes(session, now)) / 60;
+  return packageRentalTotal(session, rentalMinutes(session, now));
 }
 
 export function fnbTotal(session: Session) {
@@ -2015,7 +2019,7 @@ type Ctx = State & {
     stationId: string,
     mode: PlayMode,
     durationMin: number,
-    details?: Partial<Pick<Session, "customerName" | "customerPhone" | "member" | "packageName" | "notes" | "bonusMin" | "customerId" | "bookingId" | "promoName" | "discountType" | "discountValue" | "discountMax">>,
+    details?: Partial<Pick<Session, "customerName" | "customerPhone" | "member" | "packageName" | "packageId" | "notes" | "bonusMin" | "customerId" | "bookingId" | "promoName" | "discountType" | "discountValue" | "discountMax">>,
   ) => void;
   stopSession: (stationId: string, payment?: string, amountPaid?: number, payments?: PaymentSplit[]) => HistoryRecord | null;
   settleSession: (
@@ -2867,6 +2871,7 @@ export function BillingProvider({ children }: { children: ReactNode }) {
                     customerPhone: details?.customerPhone || "",
                     member: details?.member || false,
                     packageName: details?.packageName || (mode === "open" ? "Open Time" : `${durationMin} Menit`),
+                    ...(mode === "prepaid" ? rentalPackageSnapshot(prev.packages, details?.packageId, durationMin) : {}),
                     notes: details?.notes || "",
                     bonusMin:
                       mode === "prepaid"

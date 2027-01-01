@@ -81,6 +81,7 @@ import {
   type OrderItem,
   orderLabel,
 } from "@/lib/billing-store";
+import { packageRentalTotal, rentalPackageSnapshot } from "@/lib/rental-package";
 
 
 
@@ -279,7 +280,7 @@ function StationDialogBody({
 
   const session = station.session;
   const rate = rates[station.console] ?? 0;
-  const chosenPackage = packages.find((item) => item.id === packageId);
+  const chosenPackage = rentalPackageSnapshot(packages, packageId, duration);
   const upcomingBooking = session || businessProfile?.modules?.booking === false
     ? undefined
     : bookings
@@ -737,13 +738,13 @@ function StationDialogBody({
             <div className="space-y-2">
               {packages.some((item) => item.active) && (
               <Select value={packageId} onValueChange={(value) => { setPackageId(value); const item = packages.find((entry) => entry.id === value); if (item) { setDuration(item.durationMin); setCustomDuration(String(item.durationMin / 60)); } }}>
-                <SelectTrigger><SelectValue placeholder="Pilih paket rental" /></SelectTrigger>
-                <SelectContent>{packages.filter((item) => item.active).map((item) => <SelectItem key={item.id} value={item.id}>{item.name} — {item.durationMin} menit</SelectItem>)}</SelectContent>
+                <SelectTrigger aria-label="Paket rental"><SelectValue placeholder="Pilih paket rental" /></SelectTrigger>
+                <SelectContent>{packages.filter((item) => item.active).map((item) => <SelectItem key={item.id} value={item.id}>{item.name} — {item.durationMin} menit — {formatRupiah(item.price)}</SelectItem>)}</SelectContent>
               </Select>
               )}
               <div className="flex items-center gap-2">
                 <Label htmlFor="play-hours" className="shrink-0">Jam Main :</Label>
-                <Button type="button" size="sm" variant="outline" onClick={() => { const h = Math.max(0.5, (customDuration === "" ? duration / 60 : Number(customDuration) || 0) - 0.5); setCustomDuration(String(h)); setDuration(Math.round(h * 60)); }}>-</Button>
+                <Button type="button" size="sm" variant="outline" onClick={() => { setPackageId(""); const h = Math.max(0.5, (customDuration === "" ? duration / 60 : Number(customDuration) || 0) - 0.5); setCustomDuration(String(h)); setDuration(Math.round(h * 60)); }}>-</Button>
                 <Input
                   id="play-hours"
                   type="number"
@@ -751,13 +752,14 @@ function StationDialogBody({
                   step={0.5}
                   value={customDuration === "" ? String(duration / 60) : customDuration}
                   onChange={(e) => {
+                    setPackageId("");
                     setCustomDuration(e.target.value);
                     const v = Number(e.target.value);
                     if (v > 0) setDuration(Math.round(v * 60));
                   }}
                   className="h-8 w-20 text-center"
                 />
-                <Button type="button" size="sm" variant="outline" onClick={() => { const h = (customDuration === "" ? duration / 60 : Number(customDuration) || 0) + 0.5; setCustomDuration(String(h)); setDuration(Math.round(h * 60)); }}>+</Button>
+                <Button type="button" size="sm" variant="outline" onClick={() => { setPackageId(""); const h = (customDuration === "" ? duration / 60 : Number(customDuration) || 0) + 0.5; setCustomDuration(String(h)); setDuration(Math.round(h * 60)); }}>+</Button>
                 <span className="text-sm text-muted-foreground">jam</span>
               </div>
               <div className="space-y-1.5 rounded-md border border-border p-3">
@@ -771,7 +773,7 @@ function StationDialogBody({
                 <p className="text-xs text-muted-foreground">Total waktu main: {Math.max(0, duration + bonusMin)} menit — tarif tetap dihitung {duration} menit.</p>
               </div>
               <p className="text-sm text-muted-foreground">
-                Harga paket: {formatRupiah((rate * duration) / 60)}
+                Harga paket: {formatRupiah(packageRentalTotal({ mode: "prepaid", rate, ...chosenPackage }, duration))}
               </p>
               <div className="grid gap-3 sm:grid-cols-2">
                 <CustomerPicker
@@ -801,7 +803,7 @@ function StationDialogBody({
                 disabled={!allow("sesi.mulai")}
                 onClick={() => {
                   if (!requireShift()) return;
-                  startSession(station.id, "prepaid", duration, { customerName, customerPhone, member, ...(matchedCustomer ? { customerId: matchedCustomer.id } : {}), packageName: chosenPackage?.name || `${duration} Menit`, notes, bonusMin });
+                  startSession(station.id, "prepaid", duration, { customerName, customerPhone, member, ...(matchedCustomer ? { customerId: matchedCustomer.id } : {}), packageName: chosenPackage.packageName || `${duration} Menit`, ...(chosenPackage.packageId ? { packageId: chosenPackage.packageId } : {}), notes, bonusMin });
                   toast.success(`${station.name} mulai ${Math.max(0, duration + bonusMin)} menit`, bonusMin !== 0 ? { description: `${duration} menit + ekstra ${bonusMin} menit (tarif tetap)` } : undefined);
                 }}
               >
